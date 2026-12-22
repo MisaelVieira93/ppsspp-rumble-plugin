@@ -99,11 +99,7 @@ As chaves do `[main]` estão explicadas no `TEMPLATE.ini`.
 Mande o seu `<ID>.ini` por e-mail para **misaelvieira93@vivaldi.net**, com o
 assunto `Regras de vibracao - <nome do jogo> (<ID>)`. Diga:
 
-- nome do jogo, região e ID;
-- versão do disco, se souber (`DISC_VERSION` no `PARAM.SFO`);
-- o que vibra (dano, tiros, batidas...);
-- se testou no jogo e em qual configuração (versão do RetroArch, sistema,
-  controle).
+ o que vibra (dano, tiros, batidas...).
 
 Os arquivos de regras são publicados em
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),
