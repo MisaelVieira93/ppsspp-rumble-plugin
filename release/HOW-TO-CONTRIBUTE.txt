@@ -99,6 +99,14 @@ Every key:
   strength           Fixed strength, in %.
   scale              Instead of strength: % per unit of change
                      (10 damage x scale = 3 -> 30%).
+  min_strength       With scale: the weakest a trigger may rumble, in %.
+  max_strength       The strongest this rule may rumble, in %. In [main]
+                     it caps every rule.
+
+All strengths are relative to the plugin's maximum: 100% in a rules file is
+60% of the controller's motor (calibrated on the PS2 GTA games).
+  ignore_below       Ignore changes that start below this value (e.g. a
+                     burning car losing health by itself).
   min_delta,         Smallest and largest change that counts.
   max_delta
   frames             Rumble duration, in frames.
@@ -111,6 +119,13 @@ Every key:
   enabled            0 turns the rule off.
 
 The [main] keys are explained in TEMPLATE.ini itself.
+
+Advanced: when a game keeps no pointer you can use (GTA VCS keeps none for
+the player's current vehicle), a [patch] block can change the game's code,
+like CWCheat "enable" codes do. Its "check = ADDRESS VALUE" lines must all
+match, or nothing is written; "write = ADDRESS VALUE" lines are then written
+once. Patches need MIPS assembly: copy them from tested CWCheat codes when you
+can. See the GTA VCS (Europe) rules file for an example.
 
 
 5. TEST

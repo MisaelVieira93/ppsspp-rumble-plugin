@@ -26,6 +26,7 @@
 #include <pspkernel.h>
 #include <pspdisplay.h>
 #include <pspiofilemgr.h>
+#include <psputils.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -62,6 +63,10 @@ typedef struct {
     float threshold, minDelta, maxDelta;
     float strength;   /* 0..1 */
     float scale;      /* > 0: strength = delta * scale (capped at 1) */
+    float minStrength;  /* with scale: never weaker than this (0..1) */
+    float maxStrength;  /* never stronger than this (0..1), -1 = [main]'s */
+    int hasIgnoreBelow;
+    float ignoreBelow;  /* edge triggers: ignore changes starting below this */
     int frames;       /* how long an edge trigger rumbles */
     int enabled;
     /* runtime state */
@@ -85,8 +90,30 @@ typedef struct {
 
 static Rule rules[MAX_RULES];
 static int ruleCount;
+
+/* [patch] blocks: small changes to the game's code (e.g. a hook that saves
+ * the player's current vehicle to a fixed address, as some CWCheat codes do).
+ * A block is applied only if every "check" matches, so a different game
+ * version is left alone. */
+#define MAX_PATCHES 8
+#define MAX_PATCH_WORDS 16
+typedef struct {
+    char name[32];
+    int checkCount, writeCount;
+    unsigned checkAddr[MAX_PATCH_WORDS], checkVal[MAX_PATCH_WORDS];
+    unsigned writeAddr[MAX_PATCH_WORDS], writeVal[MAX_PATCH_WORDS];
+    int state;   /* 0 pending, 1 applied, -1 refused */
+} Patch;
+static Patch patches[MAX_PATCHES];
+static int patchCount;
+static void ApplyPatches(void);
 static int mainEnabled = 1, logLevel = 0, autoCheat = 1, testMode = 0;
 static float master = 1.0f;
+static float maxStrengthMain = 1.0f;   /* [main] max_strength: cap for every rule */
+/* What 100% in a rules file means for the motors: everything the plugin
+ * sends to the controller is scaled by this, so rules use the whole 0-100
+ * range and the strongest rumble is 60% of the motor. */
+#define PLUGIN_FULL_SCALE 0.6f
 /* Up to 64 MB: with the PSP-2000/3000 model some games (GTA VCS EU among
  * them) put their heap, and the player, above 0x0A000000. */
 static unsigned ramStart = 0x08800000, ramEnd = 0x0C000000;
@@ -212,6 +239,7 @@ static void RuleDefaults(Rule *r)
     r->frames = 10;
     r->enabled = 1;
     r->settleCfg = -1;
+    r->maxStrength = -1;
     r->ifType = T_U32;
 }
 
@@ -246,6 +274,7 @@ static void ApplyMainKey(const char *key, char *val)
 {
     if (!strcmp(key, "enabled")) mainEnabled = ParseInt(val) != 0;
     else if (!strcmp(key, "strength")) master = strtof(val, NULL) / 100.0f;
+    else if (!strcmp(key, "max_strength")) maxStrengthMain = strtof(val, NULL) / 100.0f;
     else if (!strcmp(key, "log")) logLevel = ParseInt(val);
     else if (!strcmp(key, "test")) testMode = ParseInt(val) != 0;
     else if (!strcmp(key, "auto_cheat")) autoCheat = ParseInt(val) != 0;
@@ -291,6 +320,9 @@ static void ApplyRuleKey(Rule *r, const char *key, char *val)
     else if (!strcmp(key, "max_delta")) r->maxDelta = strtof(val, NULL);
     else if (!strcmp(key, "strength")) r->strength = strtof(val, NULL) / 100.0f;
     else if (!strcmp(key, "scale")) r->scale = strtof(val, NULL) / 100.0f;
+    else if (!strcmp(key, "min_strength")) r->minStrength = strtof(val, NULL) / 100.0f;
+    else if (!strcmp(key, "max_strength")) r->maxStrength = strtof(val, NULL) / 100.0f;
+    else if (!strcmp(key, "ignore_below")) { r->ignoreBelow = strtof(val, NULL); r->hasIgnoreBelow = 1; }
     else if (!strcmp(key, "frames")) r->frames = ParseInt(val);
     else if (!strcmp(key, "enabled")) r->enabled = ParseInt(val) != 0;
     else if (!strcmp(key, "settle_frames")) r->settleCfg = ParseInt(val);
@@ -298,13 +330,27 @@ static void ApplyRuleKey(Rule *r, const char *key, char *val)
 
 static int RuleSettle(const Rule *r) { return r->settleCfg >= 0 ? r->settleCfg : settleFrames; }
 
+static void ApplyPatchKey(Patch *p, const char *key, char *val)
+{
+    char *end;
+    if (!strcmp(key, "name")) { strncpy(p->name, val, sizeof(p->name) - 1); return; }
+    unsigned a = (unsigned)strtoul(val, &end, 0);
+    unsigned v = (unsigned)strtoul(end, NULL, 0);
+    if (!strcmp(key, "check") && p->checkCount < MAX_PATCH_WORDS) {
+        p->checkAddr[p->checkCount] = a; p->checkVal[p->checkCount++] = v;
+    } else if (!strcmp(key, "write") && p->writeCount < MAX_PATCH_WORDS) {
+        p->writeAddr[p->writeCount] = a; p->writeVal[p->writeCount++] = v;
+    }
+}
+
 static int LoadRules(void)
 {
     char *text = ReadWholeFile(rulesPath, NULL);
     if (!text) return 0;
 
     ruleCount = 0;
-    mainEnabled = 1; master = 1.0f; logLevel = 0; autoCheat = 1; testMode = 0;
+    patchCount = 0;
+    mainEnabled = 1; master = 1.0f; maxStrengthMain = 1.0f; logLevel = 0; autoCheat = 1; testMode = 0;
     dropoutStrong = dropoutWeak = 200;
     settleFrames = 300;
     int section = 0;               /* 0 none, 1 main, 2 rule */
@@ -323,6 +369,11 @@ static int LoadRules(void)
                 section = 2;
                 cur = &rules[ruleCount++];
                 RuleDefaults(cur);
+            } else if (!strncmp(s, "[patch]", 7) && patchCount < MAX_PATCHES) {
+                section = 3; cur = NULL;
+                memset(&patches[patchCount], 0, sizeof(Patch));
+                snprintf(patches[patchCount].name, sizeof(patches[patchCount].name), "patch%d", patchCount + 1);
+                ++patchCount;
             } else { section = 0; cur = NULL; }
         } else if (*s) {
             char *eq = strchr(s, '=');
@@ -331,6 +382,7 @@ static int LoadRules(void)
                 char *key = Trim(s), *val = Trim(eq + 1);
                 if (section == 1) ApplyMainKey(key, val);
                 else if (section == 2 && cur) ApplyRuleKey(cur, key, val);
+                else if (section == 3) ApplyPatchKey(&patches[patchCount - 1], key, val);
             }
         }
         line = next;
@@ -368,6 +420,7 @@ static void ReloadIfChanged(void)
         !memcmp(&st.sce_st_mtime, &rulesStat.sce_st_mtime, sizeof(st.sce_st_mtime))) return;
     rulesStat = st;
     LoadRules();
+    ApplyPatches();
 }
 
 /* ---- Cheat line ---------------------------------------------------------- */
@@ -532,6 +585,47 @@ static void DumpRule(const Rule *r)
     LogF("%s", line);
 }
 
+static int WordOk(unsigned a)
+{
+    return (a & 3) == 0 && (a & 0x3FFFFFFF) >= 0x08800000 && (a & 0x3FFFFFFF) + 4 <= ramEnd;
+}
+
+static void ApplyPatches(void)
+{
+    for (int i = 0; i < patchCount; ++i) {
+        Patch *p = &patches[i];
+        if (p->state != 0) continue;
+        int ok = 1, done = p->writeCount > 0;
+        for (int k = 0; k < p->writeCount; ++k) {
+            if (!WordOk(p->writeAddr[k])) { ok = 0; done = 0; break; }
+            if (Read32(p->writeAddr[k]) != p->writeVal[k]) done = 0;
+        }
+        for (int k = 0; ok && k < p->checkCount; ++k)
+            if (!WordOk(p->checkAddr[k]) || Read32(p->checkAddr[k]) != p->checkVal[k]) ok = 0;
+        if (done) { p->state = 1; LogF("[%s] already in place", p->name); continue; }
+        if (!ok) {
+            p->state = -1;
+            LogF("[%s] not applied: the game's code is not what this patch expects (other version?)", p->name);
+            continue;
+        }
+        /* Write everything but the checked words first, so a hook only
+         * goes live once the code it jumps to is complete. */
+        for (int pass = 0; pass < 2; ++pass)
+            for (int k = 0; k < p->writeCount; ++k) {
+                int isChecked = 0;
+                for (int c = 0; c < p->checkCount; ++c)
+                    if (p->checkAddr[c] == p->writeAddr[k]) isChecked = 1;
+                if (isChecked != pass) continue;
+                volatile unsigned *w = (volatile unsigned *)(p->writeAddr[k] & 0x3FFFFFFF);
+                *w = p->writeVal[k];
+                sceKernelDcacheWritebackRange((const void *)w, 4);
+                sceKernelIcacheInvalidateRange((const void *)w, 4);
+            }
+        p->state = 1;
+        LogF("[%s] applied (%d words)", p->name, p->writeCount);
+    }
+}
+
 /* ---- Per-frame work ----------------------------------------------------- */
 
 static float Clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
@@ -605,8 +699,10 @@ static void Tick(void)
                 float d = r->trigger == TR_DECREASE ? r->prev - v :
                           r->trigger == TR_INCREASE ? v - r->prev :
                           (v > r->prev ? v - r->prev : r->prev - v);
-                if (d >= r->minDelta && (r->maxDelta <= 0 || d <= r->maxDelta)) {
+                if (d >= r->minDelta && (r->maxDelta <= 0 || d <= r->maxDelta) &&
+                    !(r->hasIgnoreBelow && r->prev < r->ignoreBelow)) {
                     r->active = r->scale > 0 ? Clamp01(d * r->scale) : r->strength;
+                    if (r->scale > 0 && r->active < r->minStrength) r->active = Clamp01(r->minStrength);
                     r->timer = r->frames > 0 ? r->frames : 1;
                     if (logLevel) {
                         char n1[24], n2[24], n3[24];
@@ -628,11 +724,17 @@ static void Tick(void)
             r->hasPrev = 1;
             if (r->timer > 0) { --r->timer; level = r->active; }
         }
+        {
+            float cap = r->maxStrength >= 0 ? r->maxStrength : maxStrengthMain;
+            if (level > cap) level = cap;
+        }
         if ((r->motors & M_STRONG) && level > strong) strong = level;
         if ((r->motors & M_WEAK) && level > weak) weak = level;
     }
-    g_mailbox.strong = (unsigned short)(Clamp01(strong * master) * 65535.0f);
-    g_mailbox.weak = (unsigned short)(Clamp01(weak * master) * 65535.0f);
+    strong = Clamp01(strong * master) * PLUGIN_FULL_SCALE;
+    weak = Clamp01(weak * master) * PLUGIN_FULL_SCALE;
+    g_mailbox.strong = (unsigned short)(strong * 65535.0f);
+    g_mailbox.weak = (unsigned short)(weak * 65535.0f);
 }
 
 static int RumbleThread(SceSize args, void *argp)
@@ -644,6 +746,7 @@ static int RumbleThread(SceSize args, void *argp)
     DetectGameId();
     if (!PickRulesFile()) return 0;   /* no rules for this game: stay idle */
     LoadRules();
+    ApplyPatches();
     const unsigned addr = (unsigned)&g_mailbox;
     LogF("game %s, mailbox at %08X", gameId[0] ? gameId : "(unknown)", addr);
     /* A RetroArch .cht keeps whatever address it was made with, and a stale

@@ -22,8 +22,8 @@ The plugin comes without game rules. Download the rules for your game from
 
 | Game | ID | Vibrates on | Status |
 | --- | --- | --- | --- |
-| GTA: Vice City Stories (Europe) | ULES-00502 | damage, gunfire, explosions, car crashes | tested |
-| GTA: Vice City Stories (USA) | ULUS-10160 | damage, gunfire, explosions, car crashes | untested |
+| GTA: Vice City Stories (Europe) | ULES-00502 | damage, gunfire, car crashes, money gained | tested |
+| GTA: Vice City Stories (USA) | ULUS-10160 | damage, gunfire, money gained | untested |
 
 Your game is missing? You can make its rules and send them by e-mail. Code
 improvements to the plugin are welcome as pull requests. See

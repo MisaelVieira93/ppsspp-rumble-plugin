@@ -100,6 +100,14 @@ Todas as chaves:
   strength           Forca fixa, em %.
   scale              No lugar de strength: % por unidade de mudanca
                      (10 de dano x scale = 3 -> 30%).
+  min_strength       Com scale: a forca minima de um gatilho, em %.
+  max_strength       A forca maxima desta regra, em %. No [main], vale como
+                     teto para todas as regras.
+
+Todas as forcas sao relativas ao maximo do plugin: 100% num arquivo de
+regras equivale a 60% do motor do controle (calibrado pelos GTAs de PS2).
+  ignore_below       Ignora mudancas que comecam abaixo deste valor (ex.:
+                     carro pegando fogo perdendo lataria sozinho).
   min_delta,         Menor e maior mudanca que contam.
   max_delta
   frames             Duracao da vibracao, em quadros.
@@ -112,6 +120,14 @@ Todas as chaves:
   enabled            0 desliga a regra.
 
 As chaves do [main] estao explicadas no proprio TEMPLATE.ini.
+
+Avancado: quando o jogo nao guarda um ponteiro utilizavel (o GTA VCS nao
+guarda um para o veiculo atual do jogador), um bloco [patch] pode alterar o
+codigo do jogo, como fazem os codigos "enable" do CWCheat. Todas as linhas
+"check = ENDERECO VALOR" precisam bater, senao nada e escrito; as linhas
+"write = ENDERECO VALOR" sao escritas uma vez. Patches exigem assembly MIPS:
+copie de codigos CWCheat testados sempre que puder. Veja o arquivo de regras
+do GTA VCS (Europa) como exemplo.
 
 
 5. TESTE

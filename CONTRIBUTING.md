@@ -73,6 +73,9 @@ Every key:
 | `motor` | `strong` = left/large motor, `weak` = right/small, `both`. |
 | `strength` | Fixed strength in %. |
 | `scale` | Instead of `strength`: % per unit of change (10 damage × `scale = 3` = 30%). |
+| `min_strength` | With `scale`: the weakest a trigger may rumble, in %, so small changes are still felt. |
+| `max_strength` | The strongest this rule may rumble, in %. In `[main]` it caps every rule. |
+| `ignore_below` | Edge triggers: ignore changes that start below this value (e.g. a burning car losing health by itself). |
 | `min_delta`, `max_delta` | Smallest and largest change that counts. |
 | `frames` | Duration of an edge trigger, in frames (60 = 1 s). |
 | `settle_frames` | After the address appears or changes (boot, loading a save, a new vehicle), watch for this long before reacting. Values going the "wrong" way (up, for a `decrease` rule) restart the wait. Default: `[main]`'s. |
@@ -80,6 +83,31 @@ Every key:
 | `enabled` | `0` turns the rule off. |
 
 `[main]` keys are explained in `TEMPLATE.ini`.
+
+All strengths are relative to the plugin's maximum: 100% in a rules file is
+60% of the controller's motor, a level calibrated on the PS2 GTA games.
+
+### Patches: when the game keeps no pointer you can use
+
+Some values cannot be reached from a fixed address: GTA VCS, for instance,
+keeps no fixed pointer to the player's current vehicle. CWCheat authors solve
+this with a small hook in the game's code that saves the pointer somewhere
+fixed, and a rules file can do the same with a `[patch]` block:
+
+```ini
+[patch]
+name = current_car
+check = 0x08953AE8 0x8C900000   ; the original instruction must be this
+write = 0x08802014 0x8C900000   ; code for the hook...
+write = 0x08953AE8 0x0A200805   ; ...and the jump into it
+```
+
+The writes happen once, after the plugin starts, and only if every `check`
+matches; otherwise the log says the patch was not applied (usually a
+different version of the game). Words that are also checked are written last,
+so a hook goes live only once its code is complete. Patches need MIPS
+assembly; copy them from tested CWCheat codes whenever you can, and say so in
+the file.
 
 ## 3. Test
 
@@ -96,7 +124,11 @@ Every key:
 E-mail your `<GAMEID>.ini` to **misaelvieira93@vivaldi.net**, with the subject
 `Rumble rules - <game name> (<GAMEID>)`. Tell:
 
- what rumbles (damage, gunfire, crashes...).
+- the game's name, region and ID;
+- the disc version, if you know it (`DISC_VERSION` in `PARAM.SFO`);
+- what rumbles (damage, gunfire, crashes...);
+- whether you tested it in the game, and on which setup (RetroArch version,
+  OS, controller).
 
 Rules files are published at
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),

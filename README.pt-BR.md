@@ -22,8 +22,8 @@ O plugin vem sem regras de jogos. Baixe as regras do seu jogo em
 
 | Jogo | ID | Vibra com | Situação |
 | --- | --- | --- | --- |
-| GTA: Vice City Stories (Europa) | ULES-00502 | dano, tiros, explosões, batidas de carro | testado |
-| GTA: Vice City Stories (EUA) | ULUS-10160 | dano, tiros, explosões, batidas de carro | não testado |
+| GTA: Vice City Stories (Europa) | ULES-00502 | dano, tiros, batidas no carro, dinheiro ganho | testado |
+| GTA: Vice City Stories (EUA) | ULUS-10160 | dano, tiros, dinheiro ganho | não testado |
 
 O seu jogo não está na lista? Você pode criar as regras dele e mandar por
 e-mail. Melhorias no código do plugin são bem-vindas como pull requests. Veja

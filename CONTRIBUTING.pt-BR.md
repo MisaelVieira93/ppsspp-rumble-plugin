@@ -75,6 +75,9 @@ Todas as chaves:
 | `motor` | `strong` = motor esquerdo/grande, `weak` = direito/pequeno, `both` = os dois. |
 | `strength` | Força fixa, em %. |
 | `scale` | No lugar de `strength`: % por unidade de mudança (10 de dano × `scale = 3` = 30%). |
+| `min_strength` | Com `scale`: a força mínima de um gatilho, em %, para mudanças pequenas ainda serem sentidas. |
+| `max_strength` | A força máxima desta regra, em %. No `[main]`, vale como teto para todas as regras. |
+| `ignore_below` | Gatilhos de mudança: ignora mudanças que começam abaixo deste valor (ex.: carro pegando fogo perdendo lataria sozinho). |
 | `min_delta`, `max_delta` | Menor e maior mudança que contam. |
 | `frames` | Duração de um gatilho, em quadros (60 = 1 s). |
 | `settle_frames` | Quando o endereço aparece ou muda (início, carregar save, veículo novo), só observa por esse tempo antes de reagir. Valores indo no sentido "contrário" (subindo, numa regra `decrease`) recomeçam a espera. Padrão: o do `[main]`. |
@@ -82,6 +85,32 @@ Todas as chaves:
 | `enabled` | `0` desliga a regra. |
 
 As chaves do `[main]` estão explicadas no `TEMPLATE.ini`.
+
+Todas as forças são relativas ao máximo do plugin: 100% num arquivo de
+regras equivale a 60% do motor do controle, nível calibrado pelos GTAs de PS2.
+
+### Patches: quando o jogo não guarda um ponteiro utilizável
+
+Alguns valores não podem ser alcançados a partir de um endereço fixo: o GTA
+VCS, por exemplo, não guarda num lugar fixo um ponteiro para o veículo atual
+do jogador. Os autores de CWCheat resolvem isso com um pequeno desvio no
+código do jogo que grava o ponteiro num lugar fixo, e um arquivo de regras
+pode fazer o mesmo com um bloco `[patch]`:
+
+```ini
+[patch]
+name = carro_atual
+check = 0x08953AE8 0x8C900000   ; a instrução original tem que ser esta
+write = 0x08802014 0x8C900000   ; o código do desvio...
+write = 0x08953AE8 0x0A200805   ; ...e o salto para ele
+```
+
+As escritas acontecem uma vez, depois que o plugin inicia, e só se todos os
+`check` baterem; senão o log diz que o patch não foi aplicado (normalmente
+outra versão do jogo). As palavras que também são conferidas são escritas por
+último, para o desvio só passar a valer com o código dele completo. Patches
+exigem assembly MIPS; sempre que possível, copie de códigos CWCheat testados
+e diga isso no arquivo.
 
 ## 3. Teste
 
@@ -99,7 +128,11 @@ As chaves do `[main]` estão explicadas no `TEMPLATE.ini`.
 Mande o seu `<ID>.ini` por e-mail para **misaelvieira93@vivaldi.net**, com o
 assunto `Regras de vibracao - <nome do jogo> (<ID>)`. Diga:
 
- o que vibra (dano, tiros, batidas...).
+- nome do jogo, região e ID;
+- versão do disco, se souber (`DISC_VERSION` no `PARAM.SFO`);
+- o que vibra (dano, tiros, batidas...);
+- se testou no jogo e em qual configuração (versão do RetroArch, sistema,
+  controle).
 
 Os arquivos de regras são publicados em
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),
