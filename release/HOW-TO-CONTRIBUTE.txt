@@ -1,0 +1,140 @@
+PPSSPP RUMBLE PLUGIN - HOW TO CREATE AND SEND RUMBLE RULES FOR A GAME
+=====================================================================
+
+Every game needs a rules file that says which values in the game's memory
+make the controller rumble (health, ammo, car damage...). You can create the
+file for a game and send it by e-mail; it will be published for everyone at:
+
+    https://archive.org/details/ppsspp_rumble_plugin
+
+No programming or compiling is needed: you only edit a text file.
+
+
+1. BEFORE YOU START
+-------------------
+
+Install the plugin (the PSP folder in this zip) and check that rumble works
+with the test file: copy PSP/PLUGINS/rumble/teste/default.ini into
+PSP/PLUGINS/rumble/rules/, start a game twice and check that the controller
+rumbles every 3 seconds. Then delete that file from the rules folder.
+
+
+2. CREATE THE GAME'S FILE
+-------------------------
+
+Copy PSP/PLUGINS/rumble/rules/TEMPLATE.ini into the same folder, named
+<game ID>.ini, without the dash. Example: ULUS-10041 -> ULUS10041.ini.
+
+PPSSPP shows the ID in the game's information; it is also in PARAM.SFO
+(DISC_ID) and in rumble.log, on the "game ..." line.
+
+The file is re-read every second: you can edit it while the game runs.
+
+
+3. FIND THE ADDRESSES
+---------------------
+
+From CWCheat codes (the easiest way). Cheat sites list codes per game ID.
+CWCheat addresses are counted from 0x08800000:
+
+  _L 0x2AAAAAAA 0xVVVVVVVV   (32-bit write)
+      -> address 0x08800000 + AAAAAAA
+  _L 0x1AAAAAAA ... (16-bit) and _L 0x0AAAAAAA ... (8-bit): the same.
+
+  Pointer code:
+  _L 0x6AAAAAAA 0xVVVVVVVV
+  _L 0x000T0001 0xOOOOOOOO
+      -> address = 0x08800000 + AAAAAAA
+         offsets = 0xOOOOOOOO
+
+  Example (GTA Vice City Stories, Europe), "Infinite Health":
+    _L 0x603C8530 0x42C80000
+    _L 0x00020001 0x000004E4
+  becomes:
+    address = 0x08BC8530
+    offsets = 0x4E4
+    type = float
+
+Prefer pointers to fixed addresses: in many games the player lives in memory
+that moves between sessions.
+
+Searching memory: PPSSPP's debugger (the standalone program, not RetroArch)
+can search for a value and watch it change. Search for your ammo count,
+fire, search for the new count, and repeat.
+
+
+4. WRITE THE RULES
+------------------
+
+Each [rule] is one situation that rumbles. Example:
+
+  [rule]
+  name = pistol
+  address = 0x08BC8530   ; fixed address, or the start of a pointer chain
+  offsets = 0x5D4        ; optional; several = several pointer steps
+  type = s32             ; u8 s8 u16 s16 u32 s32 float
+  trigger = decrease     ; decrease increase change nonzero above below
+  motor = weak           ; strong (large) weak (small) both
+  strength = 80          ; strength in %
+  max_delta = 1          ; ignore bigger jumps (reloads, loading)
+  frames = 3             ; how long it rumbles (60 = 1 second)
+  settle_frames = 0      ; wait after boot/loading before reacting
+
+Every key:
+
+  address, offsets   Where the value is. With offsets, address holds a
+                     pointer; each offset but the last is another step.
+  type               Size and kind of the value.
+  trigger            decrease/increase/change: fires when the value moves by
+                     at least min_delta (and at most max_delta).
+                     nonzero, above, below (with threshold): rumbles for as
+                     long as it holds.
+  motor              strong, weak or both.
+  strength           Fixed strength, in %.
+  scale              Instead of strength: % per unit of change
+                     (10 damage x scale = 3 -> 30%).
+  min_delta,         Smallest and largest change that counts.
+  max_delta
+  frames             Rumble duration, in frames.
+  settle_frames      After the address appears or changes (boot, loading a
+                     save, a new vehicle), only watch for this long before
+                     reacting. Default: the [main] value.
+  if_address,        Optional condition: the rule only runs while this value
+  if_offsets,        is nonzero (or while value & if_mask is nonzero).
+  if_type, if_mask   Example: "the player is in a vehicle".
+  enabled            0 turns the rule off.
+
+The [main] keys are explained in TEMPLATE.ini itself.
+
+
+5. TEST
+-------
+
+  log = 2   writes every value change to PSP/PLUGINS/rumble/rumble.log,
+            with the frame number.
+  log = 3   also shows each pointer step once a second.
+
+Also test loading a save, dying, cutscenes and menus: they often change
+values without the player doing anything. max_delta, settle_frames and if_*
+are there to filter those out.
+
+When you are done, set log back to 0 or 1.
+
+
+6. SEND IT
+----------
+
+E-mail the <ID>.ini file to:
+
+    misaelvieira93@vivaldi.net
+
+Subject: Rumble rules - <game name> (<ID>)
+
+In the e-mail, tell:
+  - the game's name, region and ID;
+  - the disc version, if you know it (DISC_VERSION in PARAM.SFO);
+  - what rumbles (damage, gunfire, crashes...);
+  - whether you tested it in the game, and on which setup (PPSSPP or
+    RetroArch, OS, controller).
+
+Please only send rules you tested in the game, or say they are untested.

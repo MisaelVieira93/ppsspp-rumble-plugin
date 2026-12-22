@@ -1,0 +1,141 @@
+PPSSPP RUMBLE PLUGIN - COMO CRIAR E ENVIAR REGRAS DE VIBRACAO PARA UM JOGO
+==========================================================================
+
+Cada jogo precisa de um arquivo de regras que diz quais valores da memoria
+do jogo fazem o controle vibrar (vida, municao, dano no carro...). Voce pode
+criar o arquivo de um jogo e envia-lo por e-mail; ele sera publicado para
+todos em:
+
+    https://archive.org/details/ppsspp_rumble_plugin
+
+Nao e preciso programar nem compilar nada: so editar um arquivo de texto.
+
+
+1. ANTES DE COMECAR
+-------------------
+
+Instale o plugin (pasta PSP deste zip) e confirme que a vibracao funciona com
+o arquivo de teste: copie PSP/PLUGINS/rumble/teste/default.ini para a pasta
+PSP/PLUGINS/rumble/rules/, abra um jogo duas vezes e veja se o controle vibra
+a cada 3 segundos. Depois apague esse arquivo da pasta rules.
+
+
+2. CRIE O ARQUIVO DO JOGO
+-------------------------
+
+Copie PSP/PLUGINS/rumble/rules/TEMPLATE.ini para a mesma pasta, com o nome
+<ID do jogo>.ini, sem o traco. Exemplo: ULUS-10041 -> ULUS10041.ini.
+
+O PPSSPP mostra o ID nas informacoes do jogo; ele tambem esta no
+PARAM.SFO (DISC_ID) e no rumble.log, na linha "game ...".
+
+O arquivo e relido a cada segundo: da para editar com o jogo aberto.
+
+
+3. ENCONTRE OS ENDERECOS
+------------------------
+
+Pelos codigos CWCheat (o jeito mais facil). Sites de cheats listam codigos
+por ID do jogo. Os enderecos do CWCheat contam a partir de 0x08800000:
+
+  _L 0x2AAAAAAA 0xVVVVVVVV   (escrita de 32 bits)
+      -> endereco 0x08800000 + AAAAAAA
+  _L 0x1AAAAAAA ... (16 bits) e _L 0x0AAAAAAA ... (8 bits): igual.
+
+  Codigo de ponteiro:
+  _L 0x6AAAAAAA 0xVVVVVVVV
+  _L 0x000T0001 0xOOOOOOOO
+      -> address = 0x08800000 + AAAAAAA
+         offsets = 0xOOOOOOOO
+
+  Exemplo (GTA Vice City Stories, Europa), "Infinite Health":
+    _L 0x603C8530 0x42C80000
+    _L 0x00020001 0x000004E4
+  vira:
+    address = 0x08BC8530
+    offsets = 0x4E4
+    type = float
+
+Prefira ponteiros a enderecos fixos: em muitos jogos o personagem fica numa
+memoria que muda de lugar a cada sessao.
+
+Procurando na memoria: o depurador do PPSSPP (programa proprio, nao o
+RetroArch) procura um valor e acompanha as mudancas. Procure a sua municao,
+atire, procure o novo valor e repita.
+
+
+4. ESCREVA AS REGRAS
+--------------------
+
+Cada [rule] e uma situacao que vibra. Exemplo:
+
+  [rule]
+  name = pistola
+  address = 0x08BC8530   ; endereco fixo, ou o comeco de uma cadeia de ponteiros
+  offsets = 0x5D4        ; opcional; varios = varios passos de ponteiro
+  type = s32             ; u8 s8 u16 s16 u32 s32 float
+  trigger = decrease     ; decrease increase change nonzero above below
+  motor = weak           ; strong (grande) weak (pequeno) both (os dois)
+  strength = 80          ; forca em %
+  max_delta = 1          ; ignora saltos maiores (recarga, carregamento)
+  frames = 3             ; quanto tempo vibra (60 = 1 segundo)
+  settle_frames = 0      ; espera ao iniciar/carregar antes de reagir
+
+Todas as chaves:
+
+  address, offsets   Onde fica o valor. Com offsets, address guarda um
+                     ponteiro; cada offset, menos o ultimo, e mais um passo.
+  type               Tamanho e tipo do valor.
+  trigger            decrease/increase/change: dispara quando o valor muda
+                     pelo menos min_delta (e no maximo max_delta).
+                     nonzero, above, below (com threshold): vibra enquanto
+                     valer.
+  motor              strong, weak ou both.
+  strength           Forca fixa, em %.
+  scale              No lugar de strength: % por unidade de mudanca
+                     (10 de dano x scale = 3 -> 30%).
+  min_delta,         Menor e maior mudanca que contam.
+  max_delta
+  frames             Duracao da vibracao, em quadros.
+  settle_frames      Quando o endereco aparece ou muda (inicio, carregar
+                     save, veiculo novo), so observa por esse tempo antes
+                     de reagir. Padrao: o valor do [main].
+  if_address,        Condicao opcional: a regra so vale enquanto este valor
+  if_offsets,        nao for zero (ou enquanto valor & if_mask nao for zero).
+  if_type, if_mask   Exemplo: "o jogador esta dentro de um veiculo".
+  enabled            0 desliga a regra.
+
+As chaves do [main] estao explicadas no proprio TEMPLATE.ini.
+
+
+5. TESTE
+--------
+
+  log = 2   grava cada mudanca de valor em PSP/PLUGINS/rumble/rumble.log,
+            com o numero do quadro.
+  log = 3   tambem mostra cada passo dos ponteiros uma vez por segundo.
+
+Teste tambem carregar um save, morrer, cenas e menus: eles costumam mudar
+valores sem o jogador fazer nada. max_delta, settle_frames e if_* servem
+para filtrar isso.
+
+Quando terminar, volte para log = 0 ou log = 1.
+
+
+6. ENVIE
+--------
+
+Mande o arquivo <ID>.ini por e-mail para:
+
+    misaelvieira93@vivaldi.net
+
+Assunto: Regras de vibracao - <nome do jogo> (<ID>)
+
+No e-mail, diga:
+  - nome do jogo, regiao e ID;
+  - versao do disco, se souber (DISC_VERSION no PARAM.SFO);
+  - o que vibra (dano, tiros, batidas...);
+  - se testou no jogo e em qual configuracao (PPSSPP ou RetroArch, sistema,
+    controle).
+
+Envie so regras testadas no jogo, ou avise que nao foram testadas.

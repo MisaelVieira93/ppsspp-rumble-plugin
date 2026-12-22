@@ -1,0 +1,7 @@
+# Build output
+*.o
+*.elf
+*.prx
+src/PARAM.SFO
+# Logs written by the plugin
+rumble.log

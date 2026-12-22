@@ -1,0 +1,682 @@
+/*
+ * rumble.prx - adds controller vibration to PSP games in PPSSPP.
+ *
+ * The PSP has no vibration motor, so a plugin cannot reach the host
+ * controller by itself. PPSSPP's cheat engine has a PPSSPP-only code that
+ * reads two motor strengths from emulated RAM:
+ *
+ *     _L 0xA1000000 0x<address of g_mailbox>
+ *
+ *     +0 u16 strong (left) motor, +2 u16 weak (right) motor,
+ *     +4 u8 strong dropout, +6 u8 weak dropout (per-vblank decay /256).
+ *
+ * This plugin runs one thread that wakes every vblank, reads game values
+ * described by rules in an ini file (an address, optionally through a
+ * pointer chain), turns rule triggers into motor strengths and writes them
+ * to g_mailbox. It also keeps the cheat line with the mailbox's address in
+ * PPSSPP's cheat file for the game (ms0:/PSP/Cheats/<GAMEID>.ini).
+ *
+ * Files (ms0:/PSP/PLUGINS/rumble/):
+ *     rules/<GAMEID>.ini   rules for one game, e.g. rules/ULUS10160.ini
+ *     rules/default.ini    used when no file matches the game
+ *     rumble.log           written when [main] log = 1, 2 or 3
+ *
+ * Copyright (c) 2026 MisaelVieira93. MIT License, see LICENSE.
+ */
+#include <pspkernel.h>
+#include <pspdisplay.h>
+#include <pspiofilemgr.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 0);
+PSP_HEAP_SIZE_KB(128);
+
+#define PLUGIN_DIR "ms0:/PSP/PLUGINS/rumble/"
+#define MAX_RULES 32
+#define MAX_OFFSETS 8
+
+/* ---- Mailbox read by PPSSPP's 0xA1 cheat ------------------------------ */
+
+typedef struct {
+    volatile unsigned short strong, weak;
+    volatile unsigned char strongDropout, pad0, weakDropout, pad1;
+} __attribute__((aligned(16))) Mailbox;
+
+Mailbox g_mailbox = { 0, 0, 200, 0, 200, 0 };
+
+/* ---- Configuration ----------------------------------------------------- */
+
+enum { T_U8, T_S8, T_U16, T_S16, T_U32, T_S32, T_FLOAT };
+enum { TR_DECREASE, TR_INCREASE, TR_CHANGE, TR_NONZERO, TR_ABOVE, TR_BELOW };
+enum { M_STRONG = 1, M_WEAK = 2, M_BOTH = 3 };
+
+typedef struct {
+    char name[32];
+    unsigned address;
+    int offsetCount;
+    int offsets[MAX_OFFSETS];
+    int type, trigger, motors;
+    float threshold, minDelta, maxDelta;
+    float strength;   /* 0..1 */
+    float scale;      /* > 0: strength = delta * scale (capped at 1) */
+    int frames;       /* how long an edge trigger rumbles */
+    int enabled;
+    /* runtime state */
+    int hasPrev;
+    unsigned prevAddr;
+    float prev;
+    int timer;
+    float active;     /* strength while timer runs */
+    int settle;       /* frames left of watching without firing */
+    int settled;      /* frames spent settling since the address appeared */
+    int settleCfg;    /* this rule's settle_frames, or -1 for [main]'s */
+    /* Optional condition: the rule only runs while this value is nonzero
+     * (or, with if_mask, while (value & if_mask) != 0). Same address syntax. */
+    int hasIf;
+    unsigned ifAddress;
+    int ifOffsetCount;
+    int ifOffsets[MAX_OFFSETS];
+    int ifType;
+    unsigned ifMask;
+} Rule;
+
+static Rule rules[MAX_RULES];
+static int ruleCount;
+static int mainEnabled = 1, logLevel = 0, autoCheat = 1, testMode = 0;
+static float master = 1.0f;
+/* Up to 64 MB: with the PSP-2000/3000 model some games (GTA VCS EU among
+ * them) put their heap, and the player, above 0x0A000000. */
+static unsigned ramStart = 0x08800000, ramEnd = 0x0C000000;
+static int dropoutStrong = 200, dropoutWeak = 200;
+/* After the value's address appears or changes (boot, a save loading, a new
+ * ped), the game is still filling in the object: watch, don't fire. */
+static int settleFrames = 300;
+
+static char gameId[16];          /* e.g. ULUS10160 */
+static char gameIdDashed[16];    /* e.g. ULUS-10160 */
+static char rulesPath[96];
+static SceIoStat rulesStat;
+
+/* ---- Small helpers ----------------------------------------------------- */
+
+static unsigned tickFrame;   /* vblanks since the plugin started */
+
+static void LogF(const char *fmt, ...)
+{
+    if (!logLevel) return;
+    char line[256];
+    int n = snprintf(line, sizeof(line) - 2, "[q%06u] ", tickFrame);
+    va_list ap;
+    va_start(ap, fmt);
+    int m = vsnprintf(line + n, sizeof(line) - 2 - n, fmt, ap);
+    va_end(ap);
+    if (m < 0) return;
+    n += m;
+    if (n < 0) return;
+    if (n > (int)sizeof(line) - 2) n = sizeof(line) - 2;
+    line[n++] = '\n';
+    SceUID f = sceIoOpen(PLUGIN_DIR "rumble.log", PSP_O_WRONLY | PSP_O_CREAT | PSP_O_APPEND, 0777);
+    if (f < 0) return;
+    sceIoWrite(f, line, n);
+    sceIoClose(f);
+}
+
+/* No heap: a plugin's newlib heap is empty, so files go in fixed buffers. */
+#define FILE_CAP (64 * 1024)
+static char fileBuf[FILE_CAP + 1];
+static char outBuf[FILE_CAP + 512];
+
+static char *ReadWholeFile(const char *path, int *sizeOut)
+{
+    char *buf = fileBuf;
+    SceUID f = sceIoOpen(path, PSP_O_RDONLY, 0);
+    if (f < 0) return NULL;
+    int got = sceIoRead(f, buf, FILE_CAP);
+    sceIoClose(f);
+    if (got < 0) got = 0;
+    buf[got] = 0;
+    if (sizeOut) *sizeOut = got;
+    return buf;
+}
+
+static int WriteWholeFile(const char *path, const char *data, int size)
+{
+    SceUID f = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (f < 0) return -1;
+    int w = sceIoWrite(f, data, size);
+    sceIoClose(f);
+    return w == size ? 0 : -1;
+}
+
+/* Formats v with 3 decimals without newlib's float printf (which needs the heap). */
+static const char *Num(char *buf, float v)
+{
+    int neg = v < 0;
+    if (neg) v = -v;
+    if (v > 2000000000.0f) v = 2000000000.0f;
+    unsigned whole = (unsigned)v;
+    unsigned frac = (unsigned)((v - (float)whole) * 1000.0f + 0.5f);
+    if (frac >= 1000) { frac -= 1000; ++whole; }
+    snprintf(buf, 24, "%s%u.%03u", neg ? "-" : "", whole, frac);
+    return buf;
+}
+
+static char *Trim(char *s)
+{
+    while (*s == ' ' || *s == '\t') ++s;
+    char *e = s + strlen(s);
+    while (e > s && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) *--e = 0;
+    return s;
+}
+
+static int ParseInt(const char *s)
+{
+    return (int)strtol(s, NULL, 0);   /* accepts 0x.., decimal, -0x.. */
+}
+
+/* ---- Game ID ------------------------------------------------------------ */
+
+static void DetectGameId(void)
+{
+    char buf[32];
+    gameId[0] = gameIdDashed[0] = 0;
+    SceUID f = sceIoOpen("disc0:/UMD_DATA.BIN", PSP_O_RDONLY, 0);
+    if (f < 0) return;
+    int n = sceIoRead(f, buf, sizeof(buf) - 1);
+    sceIoClose(f);
+    if (n < 10) return;
+    buf[n] = 0;
+    /* "ULUS-10160|..." */
+    int j = 0, k = 0;
+    for (int i = 0; i < n && buf[i] != '|' && j < 15; ++i) {
+        gameIdDashed[j++] = buf[i];
+        if (buf[i] != '-' && k < 15) gameId[k++] = buf[i];
+    }
+    gameIdDashed[j] = 0;
+    gameId[k] = 0;
+}
+
+/* ---- Rules file ---------------------------------------------------------- */
+
+static void RuleDefaults(Rule *r)
+{
+    memset(r, 0, sizeof(*r));
+    r->type = T_S32;
+    r->trigger = TR_DECREASE;
+    r->motors = M_STRONG;
+    r->minDelta = 1.0f;
+    r->strength = 1.0f;
+    r->frames = 10;
+    r->enabled = 1;
+    r->settleCfg = -1;
+    r->ifType = T_U32;
+}
+
+static int ParseOffsets(char *val, int *out)
+{
+    int count = 0;
+    char *p = val;
+    while (*p && count < MAX_OFFSETS) {
+        char *end;
+        long v = strtol(p, &end, 0);
+        if (end == p) break;
+        out[count++] = (int)v;
+        p = end;
+        while (*p == ',' || *p == ' ' || *p == '\t') ++p;
+    }
+    return count;
+}
+
+static int ParseType(const char *val, int fallback)
+{
+    if (!strcmp(val, "u8")) return T_U8;
+    if (!strcmp(val, "s8")) return T_S8;
+    if (!strcmp(val, "u16")) return T_U16;
+    if (!strcmp(val, "s16")) return T_S16;
+    if (!strcmp(val, "u32")) return T_U32;
+    if (!strcmp(val, "s32")) return T_S32;
+    if (!strcmp(val, "float")) return T_FLOAT;
+    return fallback;
+}
+
+static void ApplyMainKey(const char *key, char *val)
+{
+    if (!strcmp(key, "enabled")) mainEnabled = ParseInt(val) != 0;
+    else if (!strcmp(key, "strength")) master = strtof(val, NULL) / 100.0f;
+    else if (!strcmp(key, "log")) logLevel = ParseInt(val);
+    else if (!strcmp(key, "test")) testMode = ParseInt(val) != 0;
+    else if (!strcmp(key, "auto_cheat")) autoCheat = ParseInt(val) != 0;
+    else if (!strcmp(key, "ram_start")) ramStart = (unsigned)strtoul(val, NULL, 0);
+    else if (!strcmp(key, "ram_end")) ramEnd = (unsigned)strtoul(val, NULL, 0);
+    else if (!strcmp(key, "dropout_strong")) dropoutStrong = ParseInt(val);
+    else if (!strcmp(key, "dropout_weak")) dropoutWeak = ParseInt(val);
+    else if (!strcmp(key, "settle_frames")) settleFrames = ParseInt(val);
+    else if (!strcmp(key, "game_id")) {
+        /* For homebrew or testing: name the game when there is no UMD_DATA.BIN. */
+        if (!gameId[0]) {
+            strncpy(gameId, val, sizeof(gameId) - 1);
+            strncpy(gameIdDashed, val, sizeof(gameIdDashed) - 1);
+        }
+    }
+}
+
+static void ApplyRuleKey(Rule *r, const char *key, char *val)
+{
+    if (!strcmp(key, "name")) strncpy(r->name, val, sizeof(r->name) - 1);
+    else if (!strcmp(key, "address")) r->address = (unsigned)strtoul(val, NULL, 0);
+    else if (!strcmp(key, "offsets")) r->offsetCount = ParseOffsets(val, r->offsets);
+    else if (!strcmp(key, "type")) r->type = ParseType(val, r->type);
+    else if (!strcmp(key, "if_address")) { r->ifAddress = (unsigned)strtoul(val, NULL, 0); r->hasIf = 1; }
+    else if (!strcmp(key, "if_offsets")) r->ifOffsetCount = ParseOffsets(val, r->ifOffsets);
+    else if (!strcmp(key, "if_type")) r->ifType = ParseType(val, r->ifType);
+    else if (!strcmp(key, "if_mask")) r->ifMask = (unsigned)strtoul(val, NULL, 0);
+    else if (!strcmp(key, "trigger")) {
+        if (!strcmp(val, "decrease")) r->trigger = TR_DECREASE;
+        else if (!strcmp(val, "increase")) r->trigger = TR_INCREASE;
+        else if (!strcmp(val, "change")) r->trigger = TR_CHANGE;
+        else if (!strcmp(val, "nonzero")) r->trigger = TR_NONZERO;
+        else if (!strcmp(val, "above")) r->trigger = TR_ABOVE;
+        else if (!strcmp(val, "below")) r->trigger = TR_BELOW;
+    }
+    else if (!strcmp(key, "motor")) {
+        if (!strcmp(val, "strong")) r->motors = M_STRONG;
+        else if (!strcmp(val, "weak")) r->motors = M_WEAK;
+        else if (!strcmp(val, "both")) r->motors = M_BOTH;
+    }
+    else if (!strcmp(key, "threshold")) r->threshold = strtof(val, NULL);
+    else if (!strcmp(key, "min_delta")) r->minDelta = strtof(val, NULL);
+    else if (!strcmp(key, "max_delta")) r->maxDelta = strtof(val, NULL);
+    else if (!strcmp(key, "strength")) r->strength = strtof(val, NULL) / 100.0f;
+    else if (!strcmp(key, "scale")) r->scale = strtof(val, NULL) / 100.0f;
+    else if (!strcmp(key, "frames")) r->frames = ParseInt(val);
+    else if (!strcmp(key, "enabled")) r->enabled = ParseInt(val) != 0;
+    else if (!strcmp(key, "settle_frames")) r->settleCfg = ParseInt(val);
+}
+
+static int RuleSettle(const Rule *r) { return r->settleCfg >= 0 ? r->settleCfg : settleFrames; }
+
+static int LoadRules(void)
+{
+    char *text = ReadWholeFile(rulesPath, NULL);
+    if (!text) return 0;
+
+    ruleCount = 0;
+    mainEnabled = 1; master = 1.0f; logLevel = 0; autoCheat = 1; testMode = 0;
+    dropoutStrong = dropoutWeak = 200;
+    settleFrames = 300;
+    int section = 0;               /* 0 none, 1 main, 2 rule */
+    Rule *cur = NULL;
+
+    char *line = text;
+    while (line && *line) {
+        char *next = strchr(line, '\n');
+        if (next) *next++ = 0;
+        char *s = Trim(line);
+        char *comment = strchr(s, ';');
+        if (comment) { *comment = 0; s = Trim(s); }
+        if (*s == '[') {
+            if (!strncmp(s, "[main]", 6)) { section = 1; cur = NULL; }
+            else if (!strncmp(s, "[rule]", 6) && ruleCount < MAX_RULES) {
+                section = 2;
+                cur = &rules[ruleCount++];
+                RuleDefaults(cur);
+            } else { section = 0; cur = NULL; }
+        } else if (*s) {
+            char *eq = strchr(s, '=');
+            if (eq) {
+                *eq = 0;
+                char *key = Trim(s), *val = Trim(eq + 1);
+                if (section == 1) ApplyMainKey(key, val);
+                else if (section == 2 && cur) ApplyRuleKey(cur, key, val);
+            }
+        }
+        line = next;
+    }
+
+    if (dropoutStrong < 1) dropoutStrong = 1; if (dropoutStrong > 255) dropoutStrong = 255;
+    if (dropoutWeak < 1) dropoutWeak = 1; if (dropoutWeak > 255) dropoutWeak = 255;
+    g_mailbox.strongDropout = (unsigned char)dropoutStrong;
+    g_mailbox.weakDropout = (unsigned char)dropoutWeak;
+
+    for (int i = 0; i < ruleCount; ++i)
+        { rules[i].settle = RuleSettle(&rules[i]); rules[i].settled = 0; }
+    for (int i = 0; i < ruleCount; ++i)
+        if (!rules[i].name[0]) snprintf(rules[i].name, sizeof(rules[i].name), "rule%d", i + 1);
+    LogF("rules loaded from %s: %d rule(s), enabled=%d, strength=%d%%, log=%d, test=%d",
+         rulesPath, ruleCount, mainEnabled, (int)(master * 100), logLevel, testMode);
+    return 1;
+}
+
+static int PickRulesFile(void)
+{
+    if (gameId[0]) {
+        snprintf(rulesPath, sizeof(rulesPath), PLUGIN_DIR "rules/%s.ini", gameId);
+        if (sceIoGetstat(rulesPath, &rulesStat) >= 0) return 1;
+    }
+    snprintf(rulesPath, sizeof(rulesPath), PLUGIN_DIR "rules/default.ini");
+    return sceIoGetstat(rulesPath, &rulesStat) >= 0;
+}
+
+static void ReloadIfChanged(void)
+{
+    SceIoStat st;
+    if (sceIoGetstat(rulesPath, &st) < 0) return;
+    if (st.st_size == rulesStat.st_size &&
+        !memcmp(&st.sce_st_mtime, &rulesStat.sce_st_mtime, sizeof(st.sce_st_mtime))) return;
+    rulesStat = st;
+    LoadRules();
+}
+
+/* ---- Cheat line ---------------------------------------------------------- */
+
+#define CHEAT_NAME "Vibracao (plugin rumble)"
+
+static void __attribute__((unused)) WriteRetroArchCht(unsigned addr)
+{
+    char text[256];
+    int n = snprintf(text, sizeof(text),
+        "cheats = 1\n\n"
+        "cheat0_desc = \"" CHEAT_NAME "\"\n"
+        "cheat0_code = \"A1000000 %08X\"\n"
+        "cheat0_enable = true\n", addr);
+    WriteWholeFile(PLUGIN_DIR "rumble.cht", text, n);
+}
+
+/* Keeps one up-to-date copy of our cheat at the end of the game's PPSSPP
+ * cheat file. PPSSPP reads that file when the game boots, before plugins
+ * start, so a new or changed address takes effect on the next boot. */
+static void UpdatePpssppCheatFile(unsigned addr)
+{
+    if (!gameId[0]) return;
+    char path[96], want[64];
+    snprintf(path, sizeof(path), "ms0:/PSP/Cheats/%s.ini", gameId);
+    snprintf(want, sizeof(want), "_L 0xA1000000 0x%08X", addr);
+
+    int size = 0;
+    char *old = ReadWholeFile(path, &size);
+    if (old && strstr(old, want) && strstr(old, "_C1 " CHEAT_NAME)) {
+        LogF("cheat already in %s", path);
+        return;
+    }
+
+    int cap = sizeof(outBuf);
+    char *out = outBuf;
+    int len = 0, hasSection = 0;
+
+    /* Copy every line except an older block of ours. */
+    if (old) {
+        int skipping = 0;
+        char *line = old;
+        while (line && *line) {
+            char *next = strchr(line, '\n');
+            int lineLen = next ? (int)(next - line) + 1 : (int)strlen(line);
+            if (!strncmp(line, "_C", 2))
+                skipping = strstr(line, CHEAT_NAME) != NULL && (next == NULL || strstr(line, CHEAT_NAME) < next);
+            else if (!strncmp(line, "_S", 2))
+                skipping = 0;
+            if (!strncmp(line, "_S", 2)) hasSection = 1;
+            if (!skipping && len + lineLen < cap) { memcpy(out + len, line, lineLen); len += lineLen; }
+            line = next ? next + 1 : NULL;
+        }
+        if (len > 0 && out[len - 1] != '\n') out[len++] = '\n';
+    }
+    if (!hasSection)
+        len += snprintf(out + len, cap - len, "_S %s\n_G %s\n", gameIdDashed, gameIdDashed);
+    len += snprintf(out + len, cap - len, "_C1 " CHEAT_NAME "\n%s\n", want);
+
+    sceIoMkdir("ms0:/PSP/Cheats", 0777);
+    if (WriteWholeFile(path, out, len) == 0)
+        LogF("cheat written to %s (active from the next boot)", path);
+}
+
+/* ---- Reading game memory -------------------------------------------------- */
+
+static int Valid(unsigned a, unsigned size)
+{
+    a &= 0x3FFFFFFF;  /* uncached/kernel mirrors map to the same RAM */
+    return a >= ramStart && a + size <= ramEnd && a + size > a;
+}
+
+static unsigned Read32(unsigned a) { return *(volatile unsigned *)(a & 0x3FFFFFFF); }
+
+static int ResolveChain(unsigned a, int count, const int *offsets, unsigned *out)
+{
+    if (count == 0) { *out = a; return 1; }
+    if (!Valid(a, 4)) return 0;
+    unsigned p = Read32(a);
+    for (int i = 0; i < count - 1; ++i) {
+        if (!p || !Valid(p + offsets[i], 4)) return 0;
+        p = Read32(p + offsets[i]);
+    }
+    if (!p) return 0;
+    *out = p + offsets[count - 1];
+    return 1;
+}
+
+static int Resolve(const Rule *r, unsigned *out)
+{
+    return ResolveChain(r->address, r->offsetCount, r->offsets, out);
+}
+
+/* The rule's condition: 1 = run the rule, 0 = skip it, -1 = unreadable. */
+static int Condition(const Rule *r, unsigned *rawOut)
+{
+    static const unsigned sizes[] = { 1, 1, 2, 2, 4, 4, 4 };
+    unsigned a, raw;
+    if (!r->hasIf) return 1;
+    if (!ResolveChain(r->ifAddress, r->ifOffsetCount, r->ifOffsets, &a)) return -1;
+    unsigned size = sizes[r->ifType];
+    if (!Valid(a, size) || (size > 1 && (a & (size - 1)))) return -1;
+    a &= 0x3FFFFFFF;
+    raw = size == 1 ? *(volatile unsigned char *)a :
+          size == 2 ? *(volatile unsigned short *)a : *(volatile unsigned *)a;
+    if (rawOut) *rawOut = raw;
+    return r->ifMask ? (raw & r->ifMask) != 0 : raw != 0;
+}
+
+static int ReadValue(const Rule *r, unsigned a, float *v)
+{
+    static const unsigned sizes[] = { 1, 1, 2, 2, 4, 4, 4 };
+    if (!Valid(a, sizes[r->type])) return 0;
+    if (r->type != T_U8 && r->type != T_S8 && (a & (sizes[r->type] - 1))) return 0;
+    a &= 0x3FFFFFFF;
+    switch (r->type) {
+    case T_U8:  *v = *(volatile unsigned char *)a; break;
+    case T_S8:  *v = *(volatile signed char *)a; break;
+    case T_U16: *v = *(volatile unsigned short *)a; break;
+    case T_S16: *v = *(volatile short *)a; break;
+    case T_U32: *v = (float)*(volatile unsigned *)a; break;
+    case T_S32: *v = (float)*(volatile int *)a; break;
+    default:    *v = *(volatile float *)a; break;
+    }
+    return *v == *v;  /* rejects NaN */
+}
+
+/* log = 3: once a second, show every step of each rule's address, even
+ * when it fails, so a wrong pointer can be seen in rumble.log. */
+static void DumpRule(const Rule *r)
+{
+    char line[200], num[24];
+    if (r->hasIf) {
+        unsigned raw = 0;
+        int c = Condition(r, &raw);
+        if (c != 1) {
+            LogF("[%s] condition %s (value %08X)", r->name, c < 0 ? "unreadable" : "off", raw);
+            return;
+        }
+    }
+    int n = snprintf(line, sizeof(line), "[%s] %08X", r->name, r->address);
+    unsigned a = r->address;
+    if (r->offsetCount > 0) {
+        unsigned p = 0;
+        for (int i = 0; i < r->offsetCount; ++i) {
+            unsigned from = i == 0 ? a : p + r->offsets[i - 1];
+            if (!Valid(from, 4)) {
+                snprintf(line + n, sizeof(line) - n, " -> %08X fora da RAM (%08X-%08X)", from, ramStart, ramEnd);
+                LogF("%s", line);
+                return;
+            }
+            p = Read32(from);
+            n += snprintf(line + n, sizeof(line) - n, " -> [%08X]=%08X", from, p);
+            if (!p) { snprintf(line + n, sizeof(line) - n, " ponteiro nulo"); LogF("%s", line); return; }
+        }
+        a = p + r->offsets[r->offsetCount - 1];
+        n += snprintf(line + n, sizeof(line) - n, " +%X = %08X", r->offsets[r->offsetCount - 1], a);
+    }
+    float v;
+    if (ReadValue(r, a, &v)) snprintf(line + n, sizeof(line) - n, " valor %s", Num(num, v));
+    else snprintf(line + n, sizeof(line) - n, " ilegivel");
+    LogF("%s", line);
+}
+
+/* ---- Per-frame work ----------------------------------------------------- */
+
+static float Clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+
+static void Tick(void)
+{
+    float strong = 0, weak = 0;
+    ++tickFrame;
+    if (logLevel >= 3 && tickFrame % 60 == 0)
+        for (int i = 0; i < ruleCount; ++i) if (rules[i].enabled) DumpRule(&rules[i]);
+    /* test = 1: half a second on, 2.5 s off, both motors, ignoring the rules.
+     * Checks the path plugin -> cheat -> core -> RetroArch -> controller. */
+    if (mainEnabled && testMode) {
+        unsigned t = tickFrame % 180;
+        strong = t < 30 ? 1.0f : 0;
+        weak = t >= 15 && t < 45 ? 0.6f : 0;
+    }
+    for (int i = 0; mainEnabled && i < ruleCount; ++i) {
+        Rule *r = &rules[i];
+        if (!r->enabled) continue;
+        unsigned a;
+        float v, level = 0;
+        if (Condition(r, NULL) != 1) {
+            /* Condition off (e.g. not in a vehicle): forget the old value so
+             * that coming back starts a fresh comparison. */
+            r->hasPrev = 0; r->timer = 0; r->settle = RuleSettle(r); r->settled = 0;
+            continue;
+        }
+        if (!Resolve(r, &a) || !ReadValue(r, a, &v)) {
+            r->hasPrev = 0; r->timer = 0; r->settle = RuleSettle(r); r->settled = 0;
+            continue;
+        }
+        if (r->hasPrev && a != r->prevAddr) { r->settle = RuleSettle(r); r->settled = 0; }
+        if (r->settle > 0) {
+            /* Still settling: follow the value without reacting to it. A
+             * save being applied changes values in steps, so any change
+             * starts the wait again: it ends only after a quiet stretch. */
+            if (logLevel >= 2 && !r->hasPrev) {
+                char n1[24];
+                LogF("[%s] watching %08X = %s (waiting %d frames)", r->name, a, Num(n1, v), r->settle);
+            }
+            if (r->hasPrev && v != r->prev) {
+                /* Only a change the rule would never fire on (a refill, the
+                 * save's values going in) restarts the wait. Shots and hits
+                 * while waiting are ignored but don't make it longer, and
+                 * the wait never runs past 4x settle_frames in total. */
+                int against = r->trigger == TR_DECREASE ? v > r->prev :
+                              r->trigger == TR_INCREASE ? v < r->prev : 1;
+                int restart = against && r->settled < 4 * RuleSettle(r);
+                if (logLevel >= 2) {
+                    char n1[24], n2[24];
+                    LogF("[%s] %08X: %s -> %s (ignored, settling%s)", r->name, a,
+                         Num(n1, r->prev), Num(n2, v), restart ? ", wait restarted" : "");
+                }
+                if (restart) r->settle = RuleSettle(r);
+            }
+            ++r->settled;
+            --r->settle;
+            if (r->settle == 0 && logLevel >= 2) LogF("[%s] ready", r->name);
+            r->prev = v; r->prevAddr = a; r->hasPrev = 1;
+            continue;
+        }
+
+        if (r->trigger == TR_NONZERO || r->trigger == TR_ABOVE || r->trigger == TR_BELOW) {
+            int on = r->trigger == TR_NONZERO ? v != 0 : r->trigger == TR_ABOVE ? v > r->threshold : v < r->threshold;
+            if (on) level = r->strength;
+        } else {
+            /* Edge triggers compare with last frame. A new address (a new
+             * ped, a new vehicle) restarts the comparison instead of firing. */
+            if (r->hasPrev && a == r->prevAddr) {
+                float d = r->trigger == TR_DECREASE ? r->prev - v :
+                          r->trigger == TR_INCREASE ? v - r->prev :
+                          (v > r->prev ? v - r->prev : r->prev - v);
+                if (d >= r->minDelta && (r->maxDelta <= 0 || d <= r->maxDelta)) {
+                    r->active = r->scale > 0 ? Clamp01(d * r->scale) : r->strength;
+                    r->timer = r->frames > 0 ? r->frames : 1;
+                    if (logLevel) {
+                        char n1[24], n2[24], n3[24];
+                        LogF("[%s] %s: %s -> %s (delta %s, %d%%)", r->name,
+                             r->trigger == TR_DECREASE ? "decrease" : r->trigger == TR_INCREASE ? "increase" : "change",
+                             Num(n1, r->prev), Num(n2, v), Num(n3, d), (int)(r->active * 100));
+                    }
+                }
+            } else if (logLevel >= 2) {
+                char n1[24];
+                LogF("[%s] watching %08X = %s", r->name, a, Num(n1, v));
+            }
+            if (logLevel >= 2 && r->hasPrev && a == r->prevAddr && v != r->prev) {
+                char n1[24], n2[24];
+                LogF("[%s] %08X: %s -> %s", r->name, a, Num(n1, r->prev), Num(n2, v));
+            }
+            r->prev = v;
+            r->prevAddr = a;
+            r->hasPrev = 1;
+            if (r->timer > 0) { --r->timer; level = r->active; }
+        }
+        if ((r->motors & M_STRONG) && level > strong) strong = level;
+        if ((r->motors & M_WEAK) && level > weak) weak = level;
+    }
+    g_mailbox.strong = (unsigned short)(Clamp01(strong * master) * 65535.0f);
+    g_mailbox.weak = (unsigned short)(Clamp01(weak * master) * 65535.0f);
+}
+
+static int RumbleThread(SceSize args, void *argp)
+{
+    (void)args; (void)argp;
+    /* Let the game finish booting before touching files or memory. */
+    sceKernelDelayThread(2 * 1000 * 1000);
+
+    DetectGameId();
+    if (!PickRulesFile()) return 0;   /* no rules for this game: stay idle */
+    LoadRules();
+    const unsigned addr = (unsigned)&g_mailbox;
+    LogF("game %s, mailbox at %08X", gameId[0] ? gameId : "(unknown)", addr);
+    /* A RetroArch .cht keeps whatever address it was made with, and a stale
+     * one makes the controller rumble nonstop, so it is no longer written. */
+    sceIoRemove(PLUGIN_DIR "rumble.cht");
+    if (autoCheat) UpdatePpssppCheatFile(addr);
+
+    unsigned frame = 0;
+    for (;;) {
+        sceDisplayWaitVblankStart();
+        Tick();
+        if (++frame % 60 == 0) ReloadIfChanged();
+    }
+    return 0;
+}
+
+int module_start(SceSize args, void *argp)
+{
+    (void)args; (void)argp;
+    SceUID th = sceKernelCreateThread("rumble", RumbleThread, 0x30, 0x4000, 0, NULL);
+    if (th >= 0) sceKernelStartThread(th, 0, NULL);
+    return 0;
+}
+
+int module_stop(SceSize args, void *argp)
+{
+    (void)args; (void)argp;
+    return 0;
+}
+
+/* newlib's abort() needs _exit; a plugin never exits the game. */
+void _exit(int status)
+{
+    sceKernelExitDeleteThread(status);
+    for (;;) sceKernelDelayThread(1000000);
+}
