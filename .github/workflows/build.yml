@@ -5,17 +5,24 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    container: pspdev/pspdev:latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build rumble.prx with the pspdev toolchain
+      - name: Install build tools
+        run: apk add --no-cache make zip
+
+      - name: Build rumble.prx
         run: |
-          docker run --rm -v "$PWD:/work" -w /work/src ghcr.io/pspdev/pspdev:latest \
-            sh -c 'command -v make >/dev/null || apk add --no-cache make; make'
-          sudo cp src/rumble.prx release/PSP/PLUGINS/rumble/
+          cd src
+          make
+          cp rumble.prx ../release/PSP/PLUGINS/rumble/
 
       - name: Upload the plugin folder
         uses: actions/upload-artifact@v4
@@ -23,14 +30,13 @@ jobs:
           name: ppsspp-rumble-plugin
           path: release/
 
-      - name: Attach a zip to the GitHub release (tags v*)
+      - name: Make the release zip (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          cd release && zip -r ../ppsspp-rumble-plugin-${GITHUB_REF_NAME}.zip .
-          cd .. && gh release create "$GITHUB_REF_NAME" ppsspp-rumble-plugin-${GITHUB_REF_NAME}.zip \
-            --title "$GITHUB_REF_NAME" --generate-notes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cd release && zip -r ../ppsspp-rumble-plugin-${GITHUB_REF_NAME}.zip .
 
-    permissions:
-      contents: write
+      - name: Attach the zip to the GitHub release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ppsspp-rumble-plugin-*.zip
+          generate_release_notes: true
