@@ -9,11 +9,17 @@ file for a game and send it by e-mail; it will be published for everyone at:
 
 No programming or compiling is needed: you only edit a text file.
 
+The plugin works with RetroArch and the PPSSPP core (a version with rumble
+support, from December 2026 on). The standalone PPSSPP program is not
+supported; here it is only useful to search memory for addresses (section 3).
+
 
 1. BEFORE YOU START
 -------------------
 
-Install the plugin (the PSP folder in this zip) and check that rumble works
+Install the plugin: copy this zip's PSP folder into RetroArch's "saves"
+folder, then in the PPSSPP core options turn "Internal Cheats Support" on and
+set "Cheats Refresh Interval" to 16 ms. Check that rumble works
 with the test file: copy PSP/PLUGINS/rumble/teste/default.ini into
 PSP/PLUGINS/rumble/rules/, start a game twice and check that the controller
 rumbles every 3 seconds. Then delete that file from the rules folder.
@@ -134,7 +140,7 @@ In the e-mail, tell:
   - the game's name, region and ID;
   - the disc version, if you know it (DISC_VERSION in PARAM.SFO);
   - what rumbles (damage, gunfire, crashes...);
-  - whether you tested it in the game, and on which setup (PPSSPP or
-    RetroArch, OS, controller).
+  - whether you tested it in the game, and on which setup (RetroArch
+    version, OS, controller).
 
 Please only send rules you tested in the game, or say they are untested.

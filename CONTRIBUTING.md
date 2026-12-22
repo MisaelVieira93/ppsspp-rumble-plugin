@@ -99,7 +99,7 @@ E-mail your `<GAMEID>.ini` to **misaelvieira93@vivaldi.net**, with the subject
 - the game's name, region and ID;
 - the disc version, if you know it (`DISC_VERSION` in `PARAM.SFO`);
 - what rumbles (damage, gunfire, crashes...);
-- whether you tested it in the game, and on which setup (PPSSPP or RetroArch,
+- whether you tested it in the game, and on which setup (RetroArch version,
   OS, controller).
 
 Rules files are published at
@@ -125,8 +125,8 @@ and run `make` in `src/`. You can also just push to your fork: the *Build*
 workflow compiles the plugin and offers the result as a download in the
 *Actions* tab.
 
-**Test:** copy `rumble.prx` and the `release/PSP` folder into PPSSPP's memory
-stick folder, and check with:
+**Test:** copy `rumble.prx` and the `release/PSP` folder into RetroArch's
+`saves` folder (the PPSSPP core's memory stick), and check with:
 
 - the test file (`teste/default.ini` copied into `rules/`): the controller
   must rumble every 3 seconds;
@@ -141,4 +141,4 @@ stick folder, and check with:
    `CONTRIBUTING.pt-BR.md`, `release/HOW-TO-CONTRIBUTE.txt`,
    `release/COMO-CONTRIBUIR.txt` and `TEMPLATE.ini`.
 3. Open the pull request describing what changed, why, and how you tested it
-   (PPSSPP or RetroArch, OS, controller, games). The *Build* check must pass.
+   (RetroArch version, OS, controller, games). The *Build* check must pass.

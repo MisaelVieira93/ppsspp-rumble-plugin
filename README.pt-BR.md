@@ -4,6 +4,9 @@
 
 Vibração no controle para jogos de PSP no [PPSSPP](https://www.ppsspp.org/).
 
+> **Precisa do RetroArch com o core PPSSPP.** O programa PPSSPP próprio não é
+> suportado (veja [Requisitos](#requisitos)).
+
 O PSP não tem motor de vibração, então os jogos de PSP nunca pedem vibração.
 Este plugin acompanha valores na memória do jogo (vida, munição, dano no
 veículo...) e faz o controle vibrar quando eles mudam, como faziam as versões
@@ -28,34 +31,28 @@ o [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md) para as duas coisas.
 
 ## Requisitos
 
-O PPSSPP precisa repassar a vibração emulada para o controle:
+**RetroArch** (qualquer sistema) com o **core PPSSPP**, compilado depois que
+o suporte a vibração entrou, em dezembro de 2026. Atualize o core em
+*Atualizador Online → Atualizar núcleos*. O core tem suporte a vibração quando
+as opções dele incluem *Cheats Refresh Interval*.
 
-- **RetroArch** (qualquer sistema): core PPSSPP libretro compilado depois que
-  o suporte a vibração entrou, em dezembro de 2026. Atualize o core em
-  *Atualizador Online → Atualizar núcleos*. O core tem suporte quando aparece
-  a opção *Cheats Refresh Interval*.
-- **PPSSPP para Windows** (programa próprio): a vibração chega a controles
-  XInput (estilo Xbox). Ainda não testado com este plugin.
+O programa PPSSPP próprio não é suportado: no Linux, no macOS e no Android ele
+nunca repassa a vibração para o controle. No Windows pode funcionar com
+controles estilo Xbox (XInput), mas isso nunca foi testado.
 
 ## Instalação
 
 1. Baixe o zip mais recente em [Releases](../../releases) e as regras do seu
    jogo no [archive.org](https://archive.org/details/ppsspp_rumble_plugin).
-2. Copie a pasta `PSP` de cada zip para a pasta do Memory Stick do PPSSPP,
-   juntando com a que já existe (as regras ficam em
-   `PSP/PLUGINS/rumble/rules/`):
-   - RetroArch: a pasta **saves** (por exemplo `~/.config/retroarch/saves/` no
-     Linux, `RetroArch\saves\` no Windows). Se "Organizar saves por núcleo"
-     estiver ligado, use `saves/PPSSPP/`.
-   - PPSSPP: a pasta `memstick` (*Configurações → Sistema → Pasta do Memory
-     Stick*).
-3. Ligue os cheats:
-   - Opções do core no RetroArch: **Internal Cheats Support** ligado e
-     **Cheats Refresh Interval** em 16 ms.
-   - PPSSPP: ative os cheats nas configurações e coloque o intervalo de
-     atualização dos cheats em 16 ms.
-4. Ligue a vibração no seu emulador (RetroArch: *Configurações → Entrada →
-   Vibração*; no Linux, use o driver de controle `udev` ou `sdl2`).
+2. Copie a pasta `PSP` de cada zip para a pasta **saves** do RetroArch (o
+   Memory Stick do core PPSSPP), juntando com a que já existe. Por exemplo
+   `~/.config/retroarch/saves/` no Linux, `RetroArch\saves\` no Windows. Se
+   "Organizar saves por núcleo" estiver ligado, use `saves/PPSSPP/`. As regras
+   ficam em `PSP/PLUGINS/rumble/rules/`.
+3. Nas opções do core PPSSPP, ligue **Internal Cheats Support** e coloque
+   **Cheats Refresh Interval** em 16 ms.
+4. Ligue a vibração no RetroArch (*Configurações → Entrada → Vibração*; no
+   Linux, use o driver de controle `udev` ou `sdl2`).
 5. Abra o jogo **uma vez e feche**, depois abra de novo. Na primeira vez o
    plugin escreve a linha de vibração em `PSP/Cheats/<ID>.ini`, e o PPSSPP só
    lê esse arquivo ao iniciar o jogo.

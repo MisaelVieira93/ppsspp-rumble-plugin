@@ -102,7 +102,7 @@ assunto `Regras de vibracao - <nome do jogo> (<ID>)`. Diga:
 - nome do jogo, região e ID;
 - versão do disco, se souber (`DISC_VERSION` no `PARAM.SFO`);
 - o que vibra (dano, tiros, batidas...);
-- se testou no jogo e em qual configuração (PPSSPP ou RetroArch, sistema,
+- se testou no jogo e em qual configuração (versão do RetroArch, sistema,
   controle).
 
 Os arquivos de regras são publicados em
@@ -128,8 +128,8 @@ requests.
 rode `make` em `src/`. Também dá para só enviar ao seu fork: o fluxo *Build*
 compila o plugin e oferece o resultado para baixar na aba *Actions*.
 
-**Testar:** copie o `rumble.prx` e a pasta `release/PSP` para a pasta do
-Memory Stick do PPSSPP e confira:
+**Testar:** copie o `rumble.prx` e a pasta `release/PSP` para a pasta `saves`
+do RetroArch (o Memory Stick do core PPSSPP) e confira:
 
 - o arquivo de teste (`teste/default.ini` copiado para `rules/`): o controle
   tem que vibrar a cada 3 segundos;
@@ -146,5 +146,5 @@ Memory Stick do PPSSPP e confira:
    `release/HOW-TO-CONTRIBUTE.txt`, `release/COMO-CONTRIBUIR.txt` e
    `TEMPLATE.ini`.
 3. Abra o pull request dizendo o que mudou, por quê e como você testou
-   (PPSSPP ou RetroArch, sistema, controle, jogos). A verificação *Build*
+   (versão do RetroArch, sistema, controle, jogos). A verificação *Build*
    precisa passar.
