@@ -124,11 +124,7 @@ the file.
 E-mail your `<GAMEID>.ini` to **misaelvieira93@vivaldi.net**, with the subject
 `Rumble rules - <game name> (<GAMEID>)`. Tell:
 
-- the game's name, region and ID;
-- the disc version, if you know it (`DISC_VERSION` in `PARAM.SFO`);
-- what rumbles (damage, gunfire, crashes...);
-- whether you tested it in the game, and on which setup (RetroArch version,
-  OS, controller).
+ what rumbles (damage, gunfire, crashes...).
 
 Rules files are published at
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),
