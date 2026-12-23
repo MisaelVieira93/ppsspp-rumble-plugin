@@ -20,13 +20,13 @@ O projeto tem três partes:
 | --- | --- | --- |
 | **Core PPSSPP** | Repassa a vibração para o controle. O suporte a vibração entrou no core oficial em dezembro de 2026. | *Atualizador Online* do RetroArch |
 | **Plugin** (`rumble.prx`) | Lê a memória do jogo e decide quando vibrar. O mesmo arquivo serve para todos os jogos. | [Releases](../../releases) nesta página |
-| **Arquivos de regras** (`<ID>.ini`) | Um pequeno arquivo de texto por jogo: quais valores acompanhar e a força de cada vibração. | [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin) |
+| **Arquivos de regras** (`<ID>.ini`) | Um pequeno arquivo de texto por jogo: quais valores acompanhar e a força de cada vibração. Todos os jogos suportados vêm juntos num zip só. | [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin) |
 
 Sem um arquivo de regras para o jogo, o plugin não faz nada.
 
 ## Jogos suportados
 
-Baixe as regras em
+As regras de todos estes jogos vêm num zip só em
 **[archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin)**.
 
 | Jogo | ID | Vibra com | Situação |
@@ -54,8 +54,9 @@ controles estilo Xbox (XInput), mas isso nunca foi testado.
 
 ## Instalação
 
-1. Baixe o zip do plugin em [Releases](../../releases) e o zip de regras do
-   seu jogo no [archive.org](https://archive.org/details/ppsspp_rumble_plugin).
+1. Baixe o zip do plugin em [Releases](../../releases) e o zip de regras
+   (todos os jogos suportados) no
+   [archive.org](https://archive.org/details/ppsspp_rumble_plugin).
 2. Copie a pasta `PSP` de cada zip para a pasta **saves** do RetroArch (o
    Memory Stick do core PPSSPP), juntando com a que já existe:
    - Linux: `~/.config/retroarch/saves/`

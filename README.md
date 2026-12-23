@@ -20,13 +20,13 @@ The project has three parts:
 | --- | --- | --- |
 | **PPSSPP core** | Passes the vibration on to the controller. Rumble support was added to the official core in December 2026. | RetroArch's *Online Updater* |
 | **Plugin** (`rumble.prx`) | Reads the game's memory and decides when to vibrate. The same file works for every game. | [Releases](../../releases) on this page |
-| **Rules files** (`<GAMEID>.ini`) | One small text file per game: which values to watch and how strong each vibration is. | [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin) |
+| **Rules files** (`<GAMEID>.ini`) | One small text file per game: which values to watch and how strong each vibration is. All supported games come together in one zip. | [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin) |
 
 Without a rules file for the game, the plugin does nothing.
 
 ## Supported games
 
-Download the rules from
+The rules for all these games come in a single zip at
 **[archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin)**.
 
 | Game | ID | Vibrates on | Status |
@@ -54,7 +54,7 @@ Xbox-style (XInput) controllers, but this was never tested.
 ## Installation
 
 1. Download the plugin zip from [Releases](../../releases) and the rules zip
-   for your game from
+   (all supported games) from
    [archive.org](https://archive.org/details/ppsspp_rumble_plugin).
 2. Copy the `PSP` folder of each zip into RetroArch's **saves** folder (the
    PPSSPP core's memory stick), merging it with the existing one:
