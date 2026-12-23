@@ -83,6 +83,7 @@ Todas as chaves:
 | `settle_frames` | Quando o endereço aparece ou muda (início, carregar save, veículo novo), só observa por esse tempo antes de reagir. Valores indo no sentido "contrário" (subindo, numa regra `decrease`) recomeçam a espera. Padrão: o do `[main]`. |
 | `if_address`, `if_offsets`, `if_type`, `if_mask` | Condição opcional: a regra só vale enquanto este valor não for zero (ou enquanto `valor & if_mask` não for zero). O GTA VCS usa para "o jogador está num veículo". |
 | `enabled` | `0` desliga a regra. |
+| `version` | Plugin 1.5.0 ou mais novo. Só para estas versões do disco (`DISC_VERSION` no `PARAM.SFO`, mostrada no log): `3.00`, `1.05, 2.00`, ou `!3.00` para todas menos a 3.00. Também vale em `[patch]`. |
 
 As chaves do `[main]` estão explicadas no `TEMPLATE.ini`.
 
@@ -119,6 +120,12 @@ e diga isso no arquivo.
 - `log = 2` grava cada mudança de valor em `PSP/PLUGINS/rumble/rumble.log`, com
   o número do quadro; `log = 3` também mostra cada passo dos ponteiros uma vez
   por segundo.
+- `dump = N` no `[main]` (plugin 1.5.0 ou mais novo): mude N com o jogo aberto
+  (o arquivo é relido a cada segundo) e a RAM do jogo é salva em
+  `PSP/PLUGINS/rumble/ram_N.bin`, a partir de 0x08800000. Faça dois dumps (por
+  exemplo, antes e depois de atirar) e compare num editor hexadecimal ou numa
+  ferramenta de busca de memória para achar endereços. O valor de N ao iniciar
+  nunca gera dump.
 - Teste carregar um save, morrer, cenas e menus: eles costumam mudar valores
   sem o jogador fazer nada. `max_delta`, `settle_frames` e `if_*` servem para
   filtrar isso.
@@ -128,7 +135,7 @@ e diga isso no arquivo.
 Mande o seu `<ID>.ini` por e-mail para **misaelvieira93@vivaldi.net**, com o
 assunto `Regras de vibracao - <nome do jogo> (<ID>)`. Diga:
 
- o que vibra (dano, tiros, batidas...);
+- o que vibra (dano, tiros, batidas...).
 
 Os arquivos de regras são publicados em
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),

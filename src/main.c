@@ -32,7 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 0);
+PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 5);
 PSP_HEAP_SIZE_KB(128);
 
 #define PLUGIN_DIR "ms0:/PSP/PLUGINS/rumble/"
@@ -69,6 +69,7 @@ typedef struct {
     float ignoreBelow;  /* edge triggers: ignore changes starting below this */
     int frames;       /* how long an edge trigger rumbles */
     int enabled;
+    int versionOk;    /* "version" key: 0 when it names another disc version */
     /* runtime state */
     int hasPrev;
     unsigned prevAddr;
@@ -103,11 +104,15 @@ typedef struct {
     unsigned checkAddr[MAX_PATCH_WORDS], checkVal[MAX_PATCH_WORDS];
     unsigned writeAddr[MAX_PATCH_WORDS], writeVal[MAX_PATCH_WORDS];
     int state;   /* 0 pending, 1 applied, -1 refused */
+    int versionOk;
 } Patch;
 static Patch patches[MAX_PATCHES];
 static int patchCount;
 static void ApplyPatches(void);
 static int mainEnabled = 1, logLevel = 0, autoCheat = 1, testMode = 0;
+/* [main] dump = N: each time N changes while the game runs, the game RAM is
+ * saved to ram_N.bin, to find addresses with a PC tool. */
+static int dumpRequest = 0;
 static float master = 1.0f;
 static float maxStrengthMain = 1.0f;   /* [main] max_strength: cap for every rule */
 /* What 100% in a rules file means for the motors: everything the plugin
@@ -124,6 +129,31 @@ static int settleFrames = 300;
 
 static char gameId[16];          /* e.g. ULUS10160 */
 static char gameIdDashed[16];    /* e.g. ULUS-10160 */
+static char discVersion[16];     /* DISC_VERSION from PARAM.SFO, e.g. 3.00 */
+
+/* "version = 3.00" or "version = 1.05, 2.00": only those disc versions.
+ * "version = !3.00": every version but those. An unknown version matches
+ * only lists made of "!" entries. */
+static int VersionMatches(const char *val)
+{
+    int anyPositive = 0, positiveHit = 0;
+    while (*val) {
+        while (*val == ' ' || *val == '\t' || *val == ',') ++val;
+        if (!*val) break;
+        int neg = *val == '!';
+        if (neg) ++val;
+        char item[16];
+        int n = 0;
+        while (*val && *val != ',' && *val != ' ' && *val != '\t' && n < 15) item[n++] = *val++;
+        item[n] = 0;
+        while (*val && *val != ',') ++val;
+        if (!n) continue;
+        int same = discVersion[0] && !strcmp(item, discVersion);
+        if (neg) { if (same) return 0; }
+        else { anyPositive = 1; if (same) positiveHit = 1; }
+    }
+    return anyPositive ? positiveHit : 1;
+}
 static char rulesPath[96];
 static SceIoStat rulesStat;
 
@@ -206,6 +236,33 @@ static int ParseInt(const char *s)
 
 /* ---- Game ID ------------------------------------------------------------ */
 
+/* Reads DISC_VERSION from the game's PARAM.SFO (PSF format). */
+static void DetectDiscVersion(void)
+{
+    static unsigned char sfo[4096];
+    discVersion[0] = 0;
+    SceUID f = sceIoOpen("disc0:/PSP_GAME/PARAM.SFO", PSP_O_RDONLY, 0);
+    if (f < 0) return;
+    int n = sceIoRead(f, sfo, sizeof(sfo));
+    sceIoClose(f);
+    if (n < 20 || sfo[0] != 0 || sfo[1] != 'P' || sfo[2] != 'S' || sfo[3] != 'F') return;
+    unsigned keys = sfo[8] | sfo[9] << 8 | sfo[10] << 16 | (unsigned)sfo[11] << 24;
+    unsigned data = sfo[12] | sfo[13] << 8 | sfo[14] << 16 | (unsigned)sfo[15] << 24;
+    unsigned count = sfo[16] | sfo[17] << 8 | sfo[18] << 16 | (unsigned)sfo[19] << 24;
+    for (unsigned i = 0; i < count && 20 + i * 16 + 16 <= (unsigned)n; ++i) {
+        const unsigned char *e = sfo + 20 + i * 16;
+        unsigned ko = keys + (e[0] | e[1] << 8);
+        unsigned len = e[4] | e[5] << 8;
+        unsigned dofs = data + (e[12] | e[13] << 8 | e[14] << 16 | (unsigned)e[15] << 24);
+        if (ko + 13 > (unsigned)n || strcmp((const char *)sfo + ko, "DISC_VERSION")) continue;
+        if (dofs + len > (unsigned)n) return;
+        unsigned k = 0;
+        while (k < len && k < sizeof(discVersion) - 1 && sfo[dofs + k]) { discVersion[k] = sfo[dofs + k]; ++k; }
+        discVersion[k] = 0;
+        return;
+    }
+}
+
 static void DetectGameId(void)
 {
     char buf[32];
@@ -238,6 +295,7 @@ static void RuleDefaults(Rule *r)
     r->strength = 1.0f;
     r->frames = 10;
     r->enabled = 1;
+    r->versionOk = 1;
     r->settleCfg = -1;
     r->maxStrength = -1;
     r->ifType = T_U32;
@@ -277,6 +335,7 @@ static void ApplyMainKey(const char *key, char *val)
     else if (!strcmp(key, "max_strength")) maxStrengthMain = strtof(val, NULL) / 100.0f;
     else if (!strcmp(key, "log")) logLevel = ParseInt(val);
     else if (!strcmp(key, "test")) testMode = ParseInt(val) != 0;
+    else if (!strcmp(key, "dump")) dumpRequest = ParseInt(val);
     else if (!strcmp(key, "auto_cheat")) autoCheat = ParseInt(val) != 0;
     else if (!strcmp(key, "ram_start")) ramStart = (unsigned)strtoul(val, NULL, 0);
     else if (!strcmp(key, "ram_end")) ramEnd = (unsigned)strtoul(val, NULL, 0);
@@ -325,6 +384,7 @@ static void ApplyRuleKey(Rule *r, const char *key, char *val)
     else if (!strcmp(key, "ignore_below")) { r->ignoreBelow = strtof(val, NULL); r->hasIgnoreBelow = 1; }
     else if (!strcmp(key, "frames")) r->frames = ParseInt(val);
     else if (!strcmp(key, "enabled")) r->enabled = ParseInt(val) != 0;
+    else if (!strcmp(key, "version")) r->versionOk = VersionMatches(val);
     else if (!strcmp(key, "settle_frames")) r->settleCfg = ParseInt(val);
 }
 
@@ -334,6 +394,7 @@ static void ApplyPatchKey(Patch *p, const char *key, char *val)
 {
     char *end;
     if (!strcmp(key, "name")) { strncpy(p->name, val, sizeof(p->name) - 1); return; }
+    if (!strcmp(key, "version")) { p->versionOk = VersionMatches(val); return; }
     unsigned a = (unsigned)strtoul(val, &end, 0);
     unsigned v = (unsigned)strtoul(end, NULL, 0);
     if (!strcmp(key, "check") && p->checkCount < MAX_PATCH_WORDS) {
@@ -351,6 +412,7 @@ static int LoadRules(void)
     ruleCount = 0;
     patchCount = 0;
     mainEnabled = 1; master = 1.0f; maxStrengthMain = 1.0f; logLevel = 0; autoCheat = 1; testMode = 0;
+    dumpRequest = 0;
     dropoutStrong = dropoutWeak = 200;
     settleFrames = 300;
     int section = 0;               /* 0 none, 1 main, 2 rule */
@@ -372,6 +434,7 @@ static int LoadRules(void)
             } else if (!strncmp(s, "[patch]", 7) && patchCount < MAX_PATCHES) {
                 section = 3; cur = NULL;
                 memset(&patches[patchCount], 0, sizeof(Patch));
+                patches[patchCount].versionOk = 1;
                 snprintf(patches[patchCount].name, sizeof(patches[patchCount].name), "patch%d", patchCount + 1);
                 ++patchCount;
             } else { section = 0; cur = NULL; }
@@ -594,7 +657,7 @@ static void ApplyPatches(void)
 {
     for (int i = 0; i < patchCount; ++i) {
         Patch *p = &patches[i];
-        if (p->state != 0) continue;
+        if (p->state != 0 || !p->versionOk) continue;
         int ok = 1, done = p->writeCount > 0;
         for (int k = 0; k < p->writeCount; ++k) {
             if (!WordOk(p->writeAddr[k])) { ok = 0; done = 0; break; }
@@ -645,7 +708,7 @@ static void Tick(void)
     }
     for (int i = 0; mainEnabled && i < ruleCount; ++i) {
         Rule *r = &rules[i];
-        if (!r->enabled) continue;
+        if (!r->enabled || !r->versionOk) continue;
         unsigned a;
         float v, level = 0;
         if (Condition(r, NULL) != 1) {
@@ -737,6 +800,23 @@ static void Tick(void)
     g_mailbox.weak = (unsigned short)(weak * 65535.0f);
 }
 
+/* Saves the game RAM (0x08800000 up to 32 or 64 MB, whichever is in use) as
+ * ram_N.bin next to the rules, in 1 MB writes straight from memory. */
+static void DumpRam(int n)
+{
+    /* The plugin sits in the extra 32 MB only when the game has 64 MB. */
+    unsigned start = 0x08800000;
+    unsigned end = (unsigned)&g_mailbox >= 0x0A000000 ? 0x0C000000 : 0x0A000000;
+    char path[96];
+    snprintf(path, sizeof(path), PLUGIN_DIR "ram_%d.bin", n);
+    SceUID f = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (f < 0) { LogF("dump %d: could not create %s", n, path); return; }
+    for (unsigned a = start; a < end; a += 0x100000)
+        sceIoWrite(f, (const void *)a, 0x100000);
+    sceIoClose(f);
+    LogF("dump %d: RAM %08X-%08X saved to %s", n, start, end, path);
+}
+
 static int RumbleThread(SceSize args, void *argp)
 {
     (void)args; (void)argp;
@@ -744,21 +824,30 @@ static int RumbleThread(SceSize args, void *argp)
     sceKernelDelayThread(2 * 1000 * 1000);
 
     DetectGameId();
+    DetectDiscVersion();
     if (!PickRulesFile()) return 0;   /* no rules for this game: stay idle */
     LoadRules();
     ApplyPatches();
     const unsigned addr = (unsigned)&g_mailbox;
-    LogF("game %s, mailbox at %08X", gameId[0] ? gameId : "(unknown)", addr);
+    LogF("game %s, disc version %s, mailbox at %08X", gameId[0] ? gameId : "(unknown)",
+         discVersion[0] ? discVersion : "(unknown)", addr);
     /* A RetroArch .cht keeps whatever address it was made with, and a stale
      * one makes the controller rumble nonstop, so it is no longer written. */
     sceIoRemove(PLUGIN_DIR "rumble.cht");
     if (autoCheat) UpdatePpssppCheatFile(addr);
 
     unsigned frame = 0;
+    int lastDump = dumpRequest;      /* the value at boot does not dump */
     for (;;) {
         sceDisplayWaitVblankStart();
         Tick();
-        if (++frame % 60 == 0) ReloadIfChanged();
+        if (++frame % 60 == 0) {
+            ReloadIfChanged();
+            if (dumpRequest != lastDump) {
+                lastDump = dumpRequest;
+                if (dumpRequest > 0) DumpRam(dumpRequest);
+            }
+        }
     }
     return 0;
 }

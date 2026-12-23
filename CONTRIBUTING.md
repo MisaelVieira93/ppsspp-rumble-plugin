@@ -81,6 +81,7 @@ Every key:
 | `settle_frames` | After the address appears or changes (boot, loading a save, a new vehicle), watch for this long before reacting. Values going the "wrong" way (up, for a `decrease` rule) restart the wait. Default: `[main]`'s. |
 | `if_address`, `if_offsets`, `if_type`, `if_mask` | Optional condition: the rule only runs while this value is nonzero (or `value & if_mask` is nonzero). GTA VCS uses it for "the player is in a vehicle". |
 | `enabled` | `0` turns the rule off. |
+| `version` | Plugin 1.5.0+. Only for these disc versions (`DISC_VERSION` in `PARAM.SFO`, shown in the log): `3.00`, `1.05, 2.00`, or `!3.00` for every version but 3.00. Also works in `[patch]`. |
 
 `[main]` keys are explained in `TEMPLATE.ini`.
 
@@ -104,7 +105,8 @@ write = 0x08953AE8 0x0A200805   ; ...and the jump into it
 
 The writes happen once, after the plugin starts, and only if every `check`
 matches; otherwise the log says the patch was not applied (usually a
-different version of the game). Words that are also checked are written last,
+different version of the game). When two disc versions share an ID but not
+their addresses, keep a copy of each rule per version, marked with `version`. Words that are also checked are written last,
 so a hook goes live only once its code is complete. Patches need MIPS
 assembly; copy them from tested CWCheat codes whenever you can, and say so in
 the file.
@@ -115,6 +117,11 @@ the file.
   before the rules.
 - `log = 2` writes every value change to `PSP/PLUGINS/rumble/rumble.log`, with
   the frame number; `log = 3` also shows each pointer step once a second.
+- `dump = N` in `[main]` (plugin 1.5.0+): change N while the game runs (the
+  file is reread every second) and the game RAM is saved to
+  `PSP/PLUGINS/rumble/ram_N.bin`, from 0x08800000. Make two dumps (say, before
+  and after firing) and compare them in a hex editor or memory search tool to
+  find addresses. The value N has at boot never dumps.
 - Check loading a save, dying, cutscenes and menus: they often change values
   without the player doing anything. `max_delta`, `settle_frames` and `if_*`
   are there to filter those out.
@@ -124,7 +131,7 @@ the file.
 E-mail your `<GAMEID>.ini` to **misaelvieira93@vivaldi.net**, with the subject
 `Rumble rules - <game name> (<GAMEID>)`. Tell:
 
- what rumbles (damage, gunfire, crashes...).
+- what rumbles (damage, gunfire, crashes...).
 
 Rules files are published at
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),

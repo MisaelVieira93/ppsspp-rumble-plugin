@@ -5,3 +5,5 @@
 src/PARAM.SFO
 # Logs written by the plugin
 rumble.log
+# RAM dumps written by the plugin
+ram_*.bin

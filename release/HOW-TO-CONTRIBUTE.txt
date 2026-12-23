@@ -117,6 +117,9 @@ All strengths are relative to the plugin's maximum: 100% in a rules file is
   if_offsets,        is nonzero (or while value & if_mask is nonzero).
   if_type, if_mask   Example: "the player is in a vehicle".
   enabled            0 turns the rule off.
+  version            (plugin 1.5.0+) only for these disc versions, as the
+                     log shows them: "3.00", "1.05, 2.00", or "!3.00" for
+                     every version but 3.00. Also works in [patch].
 
 The [main] keys are explained in TEMPLATE.ini itself.
 
@@ -134,6 +137,9 @@ can. See the GTA VCS (Europe) rules file for an example.
   log = 2   writes every value change to PSP/PLUGINS/rumble/rumble.log,
             with the frame number.
   log = 3   also shows each pointer step once a second.
+  dump = N  (plugin 1.5.0+) change N while the game runs and the game RAM
+            is saved to PSP/PLUGINS/rumble/ram_N.bin (from 0x08800000).
+            Compare two dumps to find addresses.
 
 Also test loading a save, dying, cutscenes and menus: they often change
 values without the player doing anything. max_delta, settle_frames and if_*
@@ -152,10 +158,6 @@ E-mail the <ID>.ini file to:
 Subject: Rumble rules - <game name> (<ID>)
 
 In the e-mail, tell:
-  - the game's name, region and ID;
-  - the disc version, if you know it (DISC_VERSION in PARAM.SFO);
-  - what rumbles (damage, gunfire, crashes...);
-  - whether you tested it in the game, and on which setup (RetroArch
-    version, OS, controller).
+  - what rumbles (damage, gunfire, crashes...).
 
 Please only send rules you tested in the game, or say they are untested.

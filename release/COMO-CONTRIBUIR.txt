@@ -118,6 +118,9 @@ regras equivale a 60% do motor do controle (calibrado pelos GTAs de PS2).
   if_offsets,        nao for zero (ou enquanto valor & if_mask nao for zero).
   if_type, if_mask   Exemplo: "o jogador esta dentro de um veiculo".
   enabled            0 desliga a regra.
+  version            (plugin 1.5.0 ou mais novo) so para estas versoes do
+                     disco, como o log mostra: "3.00", "1.05, 2.00", ou
+                     "!3.00" para todas menos a 3.00. Vale tambem em [patch].
 
 As chaves do [main] estao explicadas no proprio TEMPLATE.ini.
 
@@ -136,6 +139,9 @@ do GTA VCS (Europa) como exemplo.
   log = 2   grava cada mudanca de valor em PSP/PLUGINS/rumble/rumble.log,
             com o numero do quadro.
   log = 3   tambem mostra cada passo dos ponteiros uma vez por segundo.
+  dump = N  (plugin 1.5.0 ou mais novo) mude N com o jogo aberto e a RAM do
+            jogo e salva em PSP/PLUGINS/rumble/ram_N.bin (a partir de
+            0x08800000). Compare dois dumps para achar enderecos.
 
 Teste tambem carregar um save, morrer, cenas e menus: eles costumam mudar
 valores sem o jogador fazer nada. max_delta, settle_frames e if_* servem
@@ -154,10 +160,6 @@ Mande o arquivo <ID>.ini por e-mail para:
 Assunto: Regras de vibracao - <nome do jogo> (<ID>)
 
 No e-mail, diga:
-  - nome do jogo, regiao e ID;
-  - versao do disco, se souber (DISC_VERSION no PARAM.SFO);
-  - o que vibra (dano, tiros, batidas...);
-  - se testou no jogo e em qual configuracao (versao do RetroArch, sistema,
-    controle).
+  - o que vibra (dano, tiros, batidas...).
 
 Envie so regras testadas no jogo, ou avise que nao foram testadas.
