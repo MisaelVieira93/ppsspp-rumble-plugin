@@ -32,11 +32,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 0);
+PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 6);
 PSP_HEAP_SIZE_KB(128);
 
 #define PLUGIN_DIR "ms0:/PSP/PLUGINS/rumble/"
-#define MAX_RULES 32
+#define MAX_RULES 64
 #define MAX_OFFSETS 8
 
 /* ---- Mailbox read by PPSSPP's 0xA1 cheat ------------------------------ */
@@ -55,6 +55,27 @@ enum { TR_DECREASE, TR_INCREASE, TR_CHANGE, TR_NONZERO, TR_ABOVE, TR_BELOW };
 enum { M_STRONG = 1, M_WEAK = 2, M_BOTH = 3 };
 
 typedef struct {
+    int has;
+    unsigned address;
+    int offsetCount;
+    int offsets[MAX_OFFSETS];
+    int type;
+    unsigned mask;
+    int hasAbsAbove;
+    float absAbove;
+    int hasAbsBelow;    /* abs_below: true when the value (or vector length) is below */
+    float absBelow;
+    int vector;
+    int hasMinus;       /* minus_address / minus_offsets: with vector, use the */
+    unsigned minusAddress; /* difference of the two vectors, i.e. the distance */
+    int minusOffsetCount;  /* between two points (e.g. explosion and player) */
+    int minusOffsets[MAX_OFFSETS];
+    int valueCount;
+    int valueNot;
+    unsigned values[8];
+} Cond;
+
+typedef struct {
     char name[32];
     unsigned address;
     int offsetCount;
@@ -67,8 +88,18 @@ typedef struct {
     float maxStrength;  /* never stronger than this (0..1), -1 = [main]'s */
     int hasIgnoreBelow;
     float ignoreBelow;  /* edge triggers: ignore changes starting below this */
+    int hasIgnoreAbove;
+    int ifTrack;        /* 1: while the condition is off, keep following the
+                         * value (no reset), so a change in the frame the
+                         * condition turns on still counts */
+    int delayFrames;    /* > 0: the pulse starts this many frames after the trigger */
+    int delayLeft;      /* frames until a delayed pulse starts */
+    int delayPulse;     /* frames left of a delayed pulse */
+    float delayLevel;
+    float ignoreAbove;  /* edge triggers: ignore changes starting above this */
     int frames;       /* how long an edge trigger rumbles */
     int enabled;
+    int versionOk;    /* "version" key: 0 when it names another disc version */
     /* runtime state */
     int hasPrev;
     unsigned prevAddr;
@@ -78,14 +109,35 @@ typedef struct {
     int settle;       /* frames left of watching without firing */
     int settled;      /* frames spent settling since the address appeared */
     int settleCfg;    /* this rule's settle_frames, or -1 for [main]'s */
-    /* Optional condition: the rule only runs while this value is nonzero
-     * (or, with if_mask, while (value & if_mask) != 0). Same address syntax. */
-    int hasIf;
-    unsigned ifAddress;
-    int ifOffsetCount;
-    int ifOffsets[MAX_OFFSETS];
-    int ifType;
-    unsigned ifMask;
+    /* Optional conditions (if_* and if2_*): the rule only runs while
+     * both hold. Each holds while its value is nonzero (or, with if_mask,
+     * while (value & if_mask) != 0). Same address syntax. */
+    Cond cond[2];
+    Cond cancel;        /* with delay_frames: the delayed pulse is dropped if
+                         * this value changes between the trigger and the
+                         * pulse (cancel_address / cancel_offsets / cancel_type) */
+    int cancelState;    /* value readable at the trigger */
+    unsigned cancelRaw;
+    /* if_value = 30, 31 (run only for these values) or !30, 31 (run for
+     * every value but these); compared after if_mask, when one is set. */
+    /* repeat_frames = N: only fire when the previous trigger of this rule was
+     * at most N frames ago, so the first shot of a burst does not fire. */
+    int repeatFrames;
+    /* group = name: when two or more rules of a group fire on the same
+     * frame (e.g. a weapons cheat filling every slot), none of them does. */
+    char group[24];
+    unsigned firedTick;
+    float curLevel;
+    /* ignore_new_below = X: no rumble when the new value is below X (e.g. a
+     * weapon slot that empties). */
+    int hasIgnoreNewBelow;
+    float ignoreNewBelow;
+    unsigned lastEvent;
+    int hasEvent;
+    /* if_abs_above = X: the condition holds while |value| > X (read as
+     * if_type), e.g. a wheel turning in either direction. */
+    /* if_vector = 2 or 3: with if_abs_above, use the length of 2 or 3
+     * consecutive floats at the condition address (e.g. a speed vector). */
 } Rule;
 
 static Rule rules[MAX_RULES];
@@ -103,27 +155,61 @@ typedef struct {
     unsigned checkAddr[MAX_PATCH_WORDS], checkVal[MAX_PATCH_WORDS];
     unsigned writeAddr[MAX_PATCH_WORDS], writeVal[MAX_PATCH_WORDS];
     int state;   /* 0 pending, 1 applied, -1 refused */
+    int versionOk;
 } Patch;
 static Patch patches[MAX_PATCHES];
 static int patchCount;
 static void ApplyPatches(void);
 static int mainEnabled = 1, logLevel = 0, autoCheat = 1, testMode = 0;
+/* [main] dump = N: each time N changes while the game runs, the game RAM is
+ * saved to ram_N.bin, to find addresses with a PC tool. */
+static int dumpRequest = 0;
 static float master = 1.0f;
 static float maxStrengthMain = 1.0f;   /* [main] max_strength: cap for every rule */
 /* What 100% in a rules file means for the motors: everything the plugin
- * sends to the controller is scaled by this, so rules use the whole 0-100
- * range and the strongest rumble is 60% of the motor. */
-#define PLUGIN_FULL_SCALE 0.6f
+ * sends to the controller is scaled by this: 100% in a rules file is 50%
+ * of the motor's full strength. */
+#define PLUGIN_FULL_SCALE 0.5f
 /* Up to 64 MB: with the PSP-2000/3000 model some games (GTA VCS EU among
  * them) put their heap, and the player, above 0x0A000000. */
 static unsigned ramStart = 0x08800000, ramEnd = 0x0C000000;
 static int dropoutStrong = 200, dropoutWeak = 200;
+/* [main] fade_out = 0 (default): a motor stops right when its pulse ends.
+ * PPSSPP's 0xA1 ignores a 0, so the plugin sends the lowest nonzero value
+ * with full decay for a few frames, and the motor drops to 0 at once.
+ * fade_out = 1: the old behaviour, the rumble fades by the dropout. */
+static int fadeOut = 0;
 /* After the value's address appears or changes (boot, a save loading, a new
  * ped), the game is still filling in the object: watch, don't fire. */
 static int settleFrames = 300;
 
 static char gameId[16];          /* e.g. ULUS10160 */
 static char gameIdDashed[16];    /* e.g. ULUS-10160 */
+static char discVersion[16];     /* DISC_VERSION from PARAM.SFO, e.g. 3.00 */
+
+/* "version = 3.00" or "version = 1.05, 2.00": only those disc versions.
+ * "version = !3.00": every version but those. An unknown version matches
+ * only lists made of "!" entries. */
+static int VersionMatches(const char *val)
+{
+    int anyPositive = 0, positiveHit = 0;
+    while (*val) {
+        while (*val == ' ' || *val == '\t' || *val == ',') ++val;
+        if (!*val) break;
+        int neg = *val == '!';
+        if (neg) ++val;
+        char item[16];
+        int n = 0;
+        while (*val && *val != ',' && *val != ' ' && *val != '\t' && n < 15) item[n++] = *val++;
+        item[n] = 0;
+        while (*val && *val != ',') ++val;
+        if (!n) continue;
+        int same = discVersion[0] && !strcmp(item, discVersion);
+        if (neg) { if (same) return 0; }
+        else { anyPositive = 1; if (same) positiveHit = 1; }
+    }
+    return anyPositive ? positiveHit : 1;
+}
 static char rulesPath[96];
 static SceIoStat rulesStat;
 
@@ -206,6 +292,33 @@ static int ParseInt(const char *s)
 
 /* ---- Game ID ------------------------------------------------------------ */
 
+/* Reads DISC_VERSION from the game's PARAM.SFO (PSF format). */
+static void DetectDiscVersion(void)
+{
+    static unsigned char sfo[4096];
+    discVersion[0] = 0;
+    SceUID f = sceIoOpen("disc0:/PSP_GAME/PARAM.SFO", PSP_O_RDONLY, 0);
+    if (f < 0) return;
+    int n = sceIoRead(f, sfo, sizeof(sfo));
+    sceIoClose(f);
+    if (n < 20 || sfo[0] != 0 || sfo[1] != 'P' || sfo[2] != 'S' || sfo[3] != 'F') return;
+    unsigned keys = sfo[8] | sfo[9] << 8 | sfo[10] << 16 | (unsigned)sfo[11] << 24;
+    unsigned data = sfo[12] | sfo[13] << 8 | sfo[14] << 16 | (unsigned)sfo[15] << 24;
+    unsigned count = sfo[16] | sfo[17] << 8 | sfo[18] << 16 | (unsigned)sfo[19] << 24;
+    for (unsigned i = 0; i < count && 20 + i * 16 + 16 <= (unsigned)n; ++i) {
+        const unsigned char *e = sfo + 20 + i * 16;
+        unsigned ko = keys + (e[0] | e[1] << 8);
+        unsigned len = e[4] | e[5] << 8;
+        unsigned dofs = data + (e[12] | e[13] << 8 | e[14] << 16 | (unsigned)e[15] << 24);
+        if (ko + 13 > (unsigned)n || strcmp((const char *)sfo + ko, "DISC_VERSION")) continue;
+        if (dofs + len > (unsigned)n) return;
+        unsigned k = 0;
+        while (k < len && k < sizeof(discVersion) - 1 && sfo[dofs + k]) { discVersion[k] = sfo[dofs + k]; ++k; }
+        discVersion[k] = 0;
+        return;
+    }
+}
+
 static void DetectGameId(void)
 {
     char buf[32];
@@ -238,9 +351,12 @@ static void RuleDefaults(Rule *r)
     r->strength = 1.0f;
     r->frames = 10;
     r->enabled = 1;
+    r->versionOk = 1;
     r->settleCfg = -1;
     r->maxStrength = -1;
-    r->ifType = T_U32;
+    r->cond[0].type = T_U32;
+    r->cond[1].type = T_U32;
+    r->cancel.type = T_U32;
 }
 
 static int ParseOffsets(char *val, int *out)
@@ -277,9 +393,11 @@ static void ApplyMainKey(const char *key, char *val)
     else if (!strcmp(key, "max_strength")) maxStrengthMain = strtof(val, NULL) / 100.0f;
     else if (!strcmp(key, "log")) logLevel = ParseInt(val);
     else if (!strcmp(key, "test")) testMode = ParseInt(val) != 0;
+    else if (!strcmp(key, "dump")) dumpRequest = ParseInt(val);
     else if (!strcmp(key, "auto_cheat")) autoCheat = ParseInt(val) != 0;
     else if (!strcmp(key, "ram_start")) ramStart = (unsigned)strtoul(val, NULL, 0);
     else if (!strcmp(key, "ram_end")) ramEnd = (unsigned)strtoul(val, NULL, 0);
+    else if (!strcmp(key, "fade_out")) fadeOut = ParseInt(val) != 0;
     else if (!strcmp(key, "dropout_strong")) dropoutStrong = ParseInt(val);
     else if (!strcmp(key, "dropout_weak")) dropoutWeak = ParseInt(val);
     else if (!strcmp(key, "settle_frames")) settleFrames = ParseInt(val);
@@ -298,10 +416,44 @@ static void ApplyRuleKey(Rule *r, const char *key, char *val)
     else if (!strcmp(key, "address")) r->address = (unsigned)strtoul(val, NULL, 0);
     else if (!strcmp(key, "offsets")) r->offsetCount = ParseOffsets(val, r->offsets);
     else if (!strcmp(key, "type")) r->type = ParseType(val, r->type);
-    else if (!strcmp(key, "if_address")) { r->ifAddress = (unsigned)strtoul(val, NULL, 0); r->hasIf = 1; }
-    else if (!strcmp(key, "if_offsets")) r->ifOffsetCount = ParseOffsets(val, r->ifOffsets);
-    else if (!strcmp(key, "if_type")) r->ifType = ParseType(val, r->ifType);
-    else if (!strcmp(key, "if_mask")) r->ifMask = (unsigned)strtoul(val, NULL, 0);
+    else if (!strcmp(key, "if_track")) r->ifTrack = ParseInt(val) != 0;
+    else if (!strncmp(key, "if_", 3) || !strncmp(key, "if2_", 4)) {
+        Cond *c = &r->cond[key[2] == '2'];
+        const char *k = key + (key[2] == '2' ? 4 : 3);
+        if (!strcmp(k, "address")) { c->address = (unsigned)strtoul(val, NULL, 0); c->has = 1; }
+        else if (!strcmp(k, "offsets")) c->offsetCount = ParseOffsets(val, c->offsets);
+        else if (!strcmp(k, "type")) c->type = ParseType(val, c->type);
+        else if (!strcmp(k, "mask")) c->mask = (unsigned)strtoul(val, NULL, 0);
+        else if (!strcmp(k, "abs_above")) { c->absAbove = strtof(val, NULL); c->hasAbsAbove = 1; }
+        else if (!strcmp(k, "abs_below")) { c->absBelow = strtof(val, NULL); c->hasAbsBelow = 1; }
+        else if (!strcmp(k, "minus_address")) { c->minusAddress = (unsigned)strtoul(val, NULL, 0); c->hasMinus = 1; }
+        else if (!strcmp(k, "minus_offsets")) c->minusOffsetCount = ParseOffsets(val, c->minusOffsets);
+        else if (!strcmp(k, "vector")) c->vector = ParseInt(val);
+        else if (!strcmp(k, "value")) {
+            const char *q = val;
+            while (*q == ' ' || *q == '\t') ++q;
+            c->valueNot = *q == '!';
+            if (c->valueNot) ++q;
+            c->valueCount = 0;
+            while (*q && c->valueCount < 8) {
+                char *end;
+                unsigned long v = strtoul(q, &end, 0);
+                if (end == q) break;
+                c->values[c->valueCount++] = (unsigned)v;
+                q = end;
+                while (*q == ' ' || *q == '\t' || *q == ',') ++q;
+            }
+        }
+    }
+    else if (!strncmp(key, "cancel_", 7)) {
+        const char *k = key + 7;
+        if (!strcmp(k, "address")) { r->cancel.address = (unsigned)strtoul(val, NULL, 0); r->cancel.has = 1; }
+        else if (!strcmp(k, "offsets")) r->cancel.offsetCount = ParseOffsets(val, r->cancel.offsets);
+        else if (!strcmp(k, "type")) r->cancel.type = ParseType(val, r->cancel.type);
+    }
+    else if (!strcmp(key, "repeat_frames")) r->repeatFrames = ParseInt(val);
+    else if (!strcmp(key, "group")) strncpy(r->group, val, sizeof(r->group) - 1);
+    else if (!strcmp(key, "ignore_new_below")) { r->ignoreNewBelow = strtof(val, NULL); r->hasIgnoreNewBelow = 1; }
     else if (!strcmp(key, "trigger")) {
         if (!strcmp(val, "decrease")) r->trigger = TR_DECREASE;
         else if (!strcmp(val, "increase")) r->trigger = TR_INCREASE;
@@ -323,8 +475,11 @@ static void ApplyRuleKey(Rule *r, const char *key, char *val)
     else if (!strcmp(key, "min_strength")) r->minStrength = strtof(val, NULL) / 100.0f;
     else if (!strcmp(key, "max_strength")) r->maxStrength = strtof(val, NULL) / 100.0f;
     else if (!strcmp(key, "ignore_below")) { r->ignoreBelow = strtof(val, NULL); r->hasIgnoreBelow = 1; }
+    else if (!strcmp(key, "delay_frames")) r->delayFrames = ParseInt(val);
+    else if (!strcmp(key, "ignore_above")) { r->ignoreAbove = strtof(val, NULL); r->hasIgnoreAbove = 1; }
     else if (!strcmp(key, "frames")) r->frames = ParseInt(val);
     else if (!strcmp(key, "enabled")) r->enabled = ParseInt(val) != 0;
+    else if (!strcmp(key, "version")) r->versionOk = VersionMatches(val);
     else if (!strcmp(key, "settle_frames")) r->settleCfg = ParseInt(val);
 }
 
@@ -334,6 +489,7 @@ static void ApplyPatchKey(Patch *p, const char *key, char *val)
 {
     char *end;
     if (!strcmp(key, "name")) { strncpy(p->name, val, sizeof(p->name) - 1); return; }
+    if (!strcmp(key, "version")) { p->versionOk = VersionMatches(val); return; }
     unsigned a = (unsigned)strtoul(val, &end, 0);
     unsigned v = (unsigned)strtoul(end, NULL, 0);
     if (!strcmp(key, "check") && p->checkCount < MAX_PATCH_WORDS) {
@@ -351,7 +507,9 @@ static int LoadRules(void)
     ruleCount = 0;
     patchCount = 0;
     mainEnabled = 1; master = 1.0f; maxStrengthMain = 1.0f; logLevel = 0; autoCheat = 1; testMode = 0;
+    dumpRequest = 0;
     dropoutStrong = dropoutWeak = 200;
+    fadeOut = 0;
     settleFrames = 300;
     int section = 0;               /* 0 none, 1 main, 2 rule */
     Rule *cur = NULL;
@@ -365,6 +523,11 @@ static int LoadRules(void)
         if (comment) { *comment = 0; s = Trim(s); }
         if (*s == '[') {
             if (!strncmp(s, "[main]", 6)) { section = 1; cur = NULL; }
+            else if (!strncmp(s, "[rule]", 6) && ruleCount >= MAX_RULES) {
+                static int warned;
+                if (!warned) { warned = 1; LogF("more than %d rules: the rest are ignored", MAX_RULES); }
+                section = 0;
+            }
             else if (!strncmp(s, "[rule]", 6) && ruleCount < MAX_RULES) {
                 section = 2;
                 cur = &rules[ruleCount++];
@@ -372,6 +535,7 @@ static int LoadRules(void)
             } else if (!strncmp(s, "[patch]", 7) && patchCount < MAX_PATCHES) {
                 section = 3; cur = NULL;
                 memset(&patches[patchCount], 0, sizeof(Patch));
+                patches[patchCount].versionOk = 1;
                 snprintf(patches[patchCount].name, sizeof(patches[patchCount].name), "patch%d", patchCount + 1);
                 ++patchCount;
             } else { section = 0; cur = NULL; }
@@ -495,6 +659,10 @@ static int Valid(unsigned a, unsigned size)
 
 static unsigned Read32(unsigned a) { return *(volatile unsigned *)(a & 0x3FFFFFFF); }
 
+/* Set once a rule follows a pointer above 0x0A000000: the game has 64 MB.
+ * Kept across reloads of the rules file (used by dump). */
+static int highRamSeen;
+
 static int ResolveChain(unsigned a, int count, const int *offsets, unsigned *out)
 {
     if (count == 0) { *out = a; return 1; }
@@ -506,6 +674,7 @@ static int ResolveChain(unsigned a, int count, const int *offsets, unsigned *out
     }
     if (!p) return 0;
     *out = p + offsets[count - 1];
+    if (*out >= 0x0A000000 && Valid(*out, 4)) highRamSeen = 1;
     return 1;
 }
 
@@ -514,20 +683,92 @@ static int Resolve(const Rule *r, unsigned *out)
     return ResolveChain(r->address, r->offsetCount, r->offsets, out);
 }
 
+/* Length of the condition's vector (a = its resolved address); with
+ * minus_address, of the difference to a second vector: a distance. */
+static int CondVectorLength(const Cond *r, unsigned a, float *out)
+{
+    unsigned b = 0;
+    if (!Valid(a, 4 * r->vector) || (a & 3)) return -1;
+    if (r->hasMinus) {
+        if (!ResolveChain(r->minusAddress, r->minusOffsetCount, r->minusOffsets, &b)) return -1;
+        if (!Valid(b, 4 * r->vector) || (b & 3)) return -1;
+        b &= 0x3FFFFFFF;
+    }
+    a &= 0x3FFFFFFF;
+    float sum = 0;
+    for (int k = 0; k < r->vector; ++k) {
+        union { unsigned u; float f; } c, m;
+        c.u = *(volatile unsigned *)(a + 4 * k);
+        m.f = 0;
+        if (r->hasMinus) m.u = *(volatile unsigned *)(b + 4 * k);
+        if (c.f != c.f || m.f != m.f) return 0;
+        float d = c.f - m.f;
+        sum += d * d;
+    }
+    float len = 0;
+    if (sum > 0) { /* sqrt by Newton steps: no libm */
+        len = sum > 1 ? sum : 1;
+        for (int i = 0; i < 30; ++i) len = 0.5f * (len + sum / len);
+    }
+    *out = len;
+    return 1;
+}
+
 /* The rule's condition: 1 = run the rule, 0 = skip it, -1 = unreadable. */
-static int Condition(const Rule *r, unsigned *rawOut)
+static int CondEval(const Cond *r, unsigned *rawOut)
 {
     static const unsigned sizes[] = { 1, 1, 2, 2, 4, 4, 4 };
     unsigned a, raw;
-    if (!r->hasIf) return 1;
-    if (!ResolveChain(r->ifAddress, r->ifOffsetCount, r->ifOffsets, &a)) return -1;
-    unsigned size = sizes[r->ifType];
+    if (!r->has) return 1;
+    if (!ResolveChain(r->address, r->offsetCount, r->offsets, &a)) return -1;
+    unsigned size = sizes[r->type];
     if (!Valid(a, size) || (size > 1 && (a & (size - 1)))) return -1;
     a &= 0x3FFFFFFF;
     raw = size == 1 ? *(volatile unsigned char *)a :
           size == 2 ? *(volatile unsigned short *)a : *(volatile unsigned *)a;
     if (rawOut) *rawOut = raw;
-    return r->ifMask ? (raw & r->ifMask) != 0 : raw != 0;
+    if ((r->hasAbsAbove || r->hasAbsBelow) && r->vector >= 2 && r->vector <= 3) {
+        float len;
+        int ok = CondVectorLength(r, a, &len);
+        if (ok != 1) return ok;
+        if (r->hasAbsAbove && !(len > r->absAbove)) return 0;
+        if (r->hasAbsBelow && !(len < r->absBelow)) return 0;
+        return 1;
+    }
+    if (r->hasAbsAbove || r->hasAbsBelow) {
+        float f;
+        switch (r->type) {
+        case T_U8: f = (float)(unsigned char)raw; break;
+        case T_S8: f = (float)(signed char)raw; break;
+        case T_U16: f = (float)(unsigned short)raw; break;
+        case T_S16: f = (float)(short)raw; break;
+        case T_S32: f = (float)(int)raw; break;
+        case T_FLOAT: { union { unsigned u; float f; } c; c.u = raw; f = c.f; break; }
+        default: f = (float)raw; break;
+        }
+        if (f != f) return 0;
+        if (f < 0) f = -f;
+        if (r->hasAbsAbove && !(f > r->absAbove)) return 0;
+        if (r->hasAbsBelow && !(f < r->absBelow)) return 0;
+        return 1;
+    }
+    if (r->valueCount) {
+        unsigned v = r->mask ? (raw & r->mask) : raw;
+        int hit = 0;
+        for (int i = 0; i < r->valueCount; ++i)
+            if (v == r->values[i]) hit = 1;
+        return r->valueNot ? !hit : hit;
+    }
+    return r->mask ? (raw & r->mask) != 0 : raw != 0;
+}
+
+/* Both conditions must hold; the first one that fails decides (its raw
+ * value goes to rawOut, for the log). */
+static int Condition(const Rule *r, unsigned *rawOut)
+{
+    int c = CondEval(&r->cond[0], rawOut);
+    if (c != 1) return c;
+    return CondEval(&r->cond[1], rawOut);
 }
 
 static int ReadValue(const Rule *r, unsigned a, float *v)
@@ -553,7 +794,7 @@ static int ReadValue(const Rule *r, unsigned a, float *v)
 static void DumpRule(const Rule *r)
 {
     char line[200], num[24];
-    if (r->hasIf) {
+    if (r->cond[0].has || r->cond[1].has) {
         unsigned raw = 0;
         int c = Condition(r, &raw);
         if (c != 1) {
@@ -594,11 +835,22 @@ static void ApplyPatches(void)
 {
     for (int i = 0; i < patchCount; ++i) {
         Patch *p = &patches[i];
-        if (p->state != 0) continue;
-        int ok = 1, done = p->writeCount > 0;
+        if (p->state != 0 || !p->versionOk) continue;
+        /* Already in place (e.g. the rules file was reloaded): the hook
+         * words, the checked words the patch overwrites, hold the patched
+         * values. Other words may be data the patched code changes. */
+        int ok = 1, done = p->writeCount > 0, hooks = 0;
         for (int k = 0; k < p->writeCount; ++k) {
-            if (!WordOk(p->writeAddr[k])) { ok = 0; done = 0; break; }
-            if (Read32(p->writeAddr[k]) != p->writeVal[k]) done = 0;
+            if (!WordOk(p->writeAddr[k])) { ok = 0; done = 0; hooks = 0; break; }
+            for (int c = 0; c < p->checkCount; ++c)
+                if (p->checkAddr[c] == p->writeAddr[k]) {
+                    ++hooks;
+                    if (Read32(p->writeAddr[k]) != p->writeVal[k]) done = 0;
+                }
+        }
+        if (!hooks) {
+            for (int k = 0; ok && k < p->writeCount; ++k)
+                if (Read32(p->writeAddr[k]) != p->writeVal[k]) done = 0;
         }
         for (int k = 0; ok && k < p->checkCount; ++k)
             if (!WordOk(p->checkAddr[k]) || Read32(p->checkAddr[k]) != p->checkVal[k]) ok = 0;
@@ -645,10 +897,22 @@ static void Tick(void)
     }
     for (int i = 0; mainEnabled && i < ruleCount; ++i) {
         Rule *r = &rules[i];
-        if (!r->enabled) continue;
+        if (!r->enabled || !r->versionOk) continue;
         unsigned a;
         float v, level = 0;
-        if (Condition(r, NULL) != 1) {
+        int cond = Condition(r, NULL);
+        if (cond == 0 && r->ifTrack && r->settle == 0 && Resolve(r, &a) && ReadValue(r, a, &v)) {
+            /* if_track: the condition is off, but the value is still
+             * followed, so the next comparison uses the real last value. */
+            if (logLevel >= 2 && r->hasPrev && a == r->prevAddr && v != r->prev) {
+                char n1[24], n2[24];
+                LogF("[%s] %08X: %s -> %s (condition off)", r->name, a, Num(n1, r->prev), Num(n2, v));
+            }
+            r->prev = v; r->prevAddr = a; r->hasPrev = 1;
+            if (r->timer > 0) { --r->timer; r->curLevel = r->active; }
+            continue;
+        }
+        if (cond != 1) {
             /* Condition off (e.g. not in a vehicle): forget the old value so
              * that coming back starts a fresh comparison. */
             r->hasPrev = 0; r->timer = 0; r->settle = RuleSettle(r); r->settled = 0;
@@ -700,16 +964,47 @@ static void Tick(void)
                           r->trigger == TR_INCREASE ? v - r->prev :
                           (v > r->prev ? v - r->prev : r->prev - v);
                 if (d >= r->minDelta && (r->maxDelta <= 0 || d <= r->maxDelta) &&
-                    !(r->hasIgnoreBelow && r->prev < r->ignoreBelow)) {
+                    !(r->hasIgnoreBelow && r->prev < r->ignoreBelow) &&
+                    !(r->hasIgnoreAbove && r->prev > r->ignoreAbove) &&
+                    !(r->hasIgnoreNewBelow && v < r->ignoreNewBelow)) {
+                  int fire = 1;
+                  if (r->repeatFrames > 0) {
+                      fire = r->hasEvent && tickFrame - r->lastEvent <= (unsigned)r->repeatFrames;
+                      r->lastEvent = tickFrame;
+                      r->hasEvent = 1;
+                      if (!fire && logLevel >= 2) LogF("[%s] first in a sequence: no rumble", r->name);
+                  }
+                  if (fire) {
                     r->active = r->scale > 0 ? Clamp01(d * r->scale) : r->strength;
                     if (r->scale > 0 && r->active < r->minStrength) r->active = Clamp01(r->minStrength);
-                    r->timer = r->frames > 0 ? r->frames : 1;
+                    if (r->delayFrames > 0) {
+                        /* Delayed: the pulse starts later, whatever the
+                         * value or the condition does meanwhile. */
+                        r->delayLeft = r->delayFrames;
+                        r->delayLevel = r->active;
+                        if (r->cancel.has) {
+                            r->cancelRaw = 0;
+                            r->cancelState = CondEval(&r->cancel, &r->cancelRaw) >= 0;
+                        }
+                    } else {
+                        r->timer = r->frames > 0 ? r->frames : 1;
+                        r->firedTick = tickFrame;
+                    }
                     if (logLevel) {
                         char n1[24], n2[24], n3[24];
                         LogF("[%s] %s: %s -> %s (delta %s, %d%%)", r->name,
                              r->trigger == TR_DECREASE ? "decrease" : r->trigger == TR_INCREASE ? "increase" : "change",
                              Num(n1, r->prev), Num(n2, v), Num(n3, d), (int)(r->active * 100));
+                        for (int c = 0; c < 2; ++c) {
+                            const Cond *cd = &r->cond[c];
+                            unsigned ca; float len;
+                            if (cd->has && cd->hasMinus && cd->vector >= 2 && cd->vector <= 3 &&
+                                ResolveChain(cd->address, cd->offsetCount, cd->offsets, &ca) &&
+                                CondVectorLength(cd, ca, &len) == 1)
+                                LogF("[%s] distance %s", r->name, Num(n1, len));
+                        }
                     }
+                  }
                 }
             } else if (logLevel >= 2) {
                 char n1[24];
@@ -728,13 +1023,90 @@ static void Tick(void)
             float cap = r->maxStrength >= 0 ? r->maxStrength : maxStrengthMain;
             if (level > cap) level = cap;
         }
+        r->curLevel = level;
+    }
+    /* Groups: two or more rules of one group firing together cancel. */
+    for (int i = 0; i < ruleCount; ++i) {
+        Rule *r = &rules[i];
+        if (!r->group[0] || r->firedTick != tickFrame || r->timer < 0) continue;
+        int n = 0;
+        for (int k = 0; k < ruleCount; ++k)
+            if (rules[k].group[0] && rules[k].firedTick == tickFrame && !strcmp(rules[k].group, r->group)) ++n;
+        if (n < 2) continue;
+        for (int k = 0; k < ruleCount; ++k) {
+            Rule *q = &rules[k];
+            if (q->group[0] && q->firedTick == tickFrame && !strcmp(q->group, r->group)) {
+                q->timer = 0; q->curLevel = 0; q->firedTick = 0;
+            }
+        }
+        if (logLevel) LogF("[group %s] %d rules at once: no rumble", r->group, n);
+    }
+    for (int i = 0; i < ruleCount; ++i) {
+        Rule *r = &rules[i];
+        float level = r->curLevel;
+        if (r->delayLeft > 0 && --r->delayLeft == 0) {
+            unsigned raw = 0;
+            int ok = r->cancel.has ? CondEval(&r->cancel, &raw) >= 0 : 0;
+            if (r->cancel.has && (ok != r->cancelState || raw != r->cancelRaw)) {
+                if (logLevel) LogF("[%s] delayed pulse cancelled (%08X -> %08X)", r->name, r->cancelRaw, raw);
+            } else {
+                r->delayPulse = r->frames > 0 ? r->frames : 1;
+                if (logLevel) LogF("[%s] delayed pulse (%d frames after the trigger)", r->name, r->delayFrames);
+            }
+        }
+        if (r->delayPulse > 0) {
+            float d = r->delayLevel;
+            float cap = r->maxStrength >= 0 ? r->maxStrength : maxStrengthMain;
+            if (d > cap) d = cap;
+            if (d > level) level = d;
+            --r->delayPulse;
+        }
         if ((r->motors & M_STRONG) && level > strong) strong = level;
         if ((r->motors & M_WEAK) && level > weak) weak = level;
+        r->curLevel = 0;
     }
     strong = Clamp01(strong * master) * PLUGIN_FULL_SCALE;
     weak = Clamp01(weak * master) * PLUGIN_FULL_SCALE;
-    g_mailbox.strong = (unsigned short)(strong * 65535.0f);
-    g_mailbox.weak = (unsigned short)(weak * 65535.0f);
+    {
+        static int stopStrong, stopWeak;
+        static unsigned short lastStrong, lastWeak;
+        unsigned short s = (unsigned short)(strong * 65535.0f);
+        unsigned short w = (unsigned short)(weak * 65535.0f);
+        unsigned char ds = (unsigned char)dropoutStrong, dw = (unsigned char)dropoutWeak;
+        if (!fadeOut) {
+            if (s == 0 && lastStrong > 1) stopStrong = 4;
+            if (w == 0 && lastWeak > 1) stopWeak = 4;
+            if (s) stopStrong = 0;
+            if (w) stopWeak = 0;
+            if (stopStrong > 0) { --stopStrong; s = 1; ds = 1; }
+            if (stopWeak > 0) { --stopWeak; w = 1; dw = 1; }
+        }
+        lastStrong = s; lastWeak = w;
+        g_mailbox.strongDropout = ds;
+        g_mailbox.weakDropout = dw;
+        g_mailbox.strong = s;
+        g_mailbox.weak = w;
+    }
+}
+
+/* Saves the game RAM (0x08800000 up to 32 or 64 MB, whichever is in use) as
+ * ram_N.bin next to the rules, in 1 MB writes straight from memory. */
+static void DumpRam(int n)
+{
+    /* The plugin sits in the extra 32 MB only when the game has 64 MB. */
+    unsigned start = 0x08800000;
+    unsigned end = (unsigned)&g_mailbox >= 0x0A000000 ? 0x0C000000 : 0x0A000000;
+    /* The plugin may sit low even when the game uses 64 MB: a pointer that
+     * a rule followed above 0x0A000000 shows that memory is there. */
+    if (highRamSeen) end = 0x0C000000;
+    char path[96];
+    snprintf(path, sizeof(path), PLUGIN_DIR "ram_%d.bin", n);
+    SceUID f = sceIoOpen(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
+    if (f < 0) { LogF("dump %d: could not create %s", n, path); return; }
+    for (unsigned a = start; a < end; a += 0x100000)
+        sceIoWrite(f, (const void *)a, 0x100000);
+    sceIoClose(f);
+    LogF("dump %d: RAM %08X-%08X saved to %s", n, start, end, path);
 }
 
 static int RumbleThread(SceSize args, void *argp)
@@ -744,21 +1116,30 @@ static int RumbleThread(SceSize args, void *argp)
     sceKernelDelayThread(2 * 1000 * 1000);
 
     DetectGameId();
+    DetectDiscVersion();
     if (!PickRulesFile()) return 0;   /* no rules for this game: stay idle */
     LoadRules();
     ApplyPatches();
     const unsigned addr = (unsigned)&g_mailbox;
-    LogF("game %s, mailbox at %08X", gameId[0] ? gameId : "(unknown)", addr);
+    LogF("game %s, disc version %s, mailbox at %08X", gameId[0] ? gameId : "(unknown)",
+         discVersion[0] ? discVersion : "(unknown)", addr);
     /* A RetroArch .cht keeps whatever address it was made with, and a stale
      * one makes the controller rumble nonstop, so it is no longer written. */
     sceIoRemove(PLUGIN_DIR "rumble.cht");
     if (autoCheat) UpdatePpssppCheatFile(addr);
 
     unsigned frame = 0;
+    int lastDump = dumpRequest;      /* the value at boot does not dump */
     for (;;) {
         sceDisplayWaitVblankStart();
         Tick();
-        if (++frame % 60 == 0) ReloadIfChanged();
+        if (++frame % 60 == 0) {
+            ReloadIfChanged();
+            if (dumpRequest != lastDump) {
+                lastDump = dumpRequest;
+                if (dumpRequest > 0) DumpRam(dumpRequest);
+            }
+        }
     }
     return 0;
 }

@@ -104,10 +104,26 @@ Todas as chaves:
   max_strength       A forca maxima desta regra, em %. No [main], vale como
                      teto para todas as regras.
 
-Todas as forcas sao relativas ao maximo do plugin: 100% num arquivo de
-regras equivale a 60% do motor do controle (calibrado pelos GTAs de PS2).
+As forcas vao de 0 a 100%: 100% num arquivo de regras equivale a 50% da forca
+maxima do motor do controle.
   ignore_below       Ignora mudancas que comecam abaixo deste valor (ex.:
                      carro pegando fogo perdendo lataria sozinho).
+  delay_frames       (plugin 1.6.0 ou mais novo) a vibracao comeca este numero
+                     de quadros (1/60 s) depois do gatilho (ex.: granada que
+                     explode 2 s depois de jogada).
+  if_abs_below       (plugin 1.6.0 ou mais novo) como if_abs_above, mas vale
+                     quando o valor (ou o tamanho do vetor) e menor.
+  if_minus_address,  (plugin 1.6.0 ou mais novo) com if_vector: usa a diferenca
+  if_minus_offsets   ate este segundo vetor, ou seja, a distancia entre dois
+                     pontos (ex.: explosao e jogador).
+  cancel_address,    (plugin 1.6.0 ou mais novo) com delay_frames: a vibracao
+  cancel_offsets,    e cancelada se este valor mudar entre o gatilho e a
+  cancel_type        vibracao (ex.: vida que sobe ao entrar numa ambulancia).
+  if_track           (plugin 1.6.0 ou mais novo) 1 = continua seguindo o valor
+                     enquanto a condicao if_ esta desligada, para contar uma
+                     mudanca no mesmo quadro em que a condicao liga.
+  ignore_above       (plugin 1.6.0 ou mais novo) ignora mudancas que comecam
+                     acima deste valor (ex.: roda voltando do ar, em 1,0).
   min_delta,         Menor e maior mudanca que contam.
   max_delta
   frames             Duracao da vibracao, em quadros.
@@ -117,7 +133,27 @@ regras equivale a 60% do motor do controle (calibrado pelos GTAs de PS2).
   if_address,        Condicao opcional: a regra so vale enquanto este valor
   if_offsets,        nao for zero (ou enquanto valor & if_mask nao for zero).
   if_type, if_mask   Exemplo: "o jogador esta dentro de um veiculo".
+  if_value           (plugin 1.6.0 ou mais novo) com a condicao: so enquanto o
+                     valor for um destes ("33, 32"), ou nenhum deles ("!30, 31").
+  if_abs_above       (plugin 1.6.0 ou mais novo) com a condicao: so enquanto o
+                     valor absoluto for maior que este (roda girando).
+  if_vector          (plugin 1.6.0 ou mais novo) 2 ou 3: o if_abs_above compara
+                     o comprimento desses floats seguidos (vetor de velocidade).
+  if2_address etc.   (plugin 1.6.0 ou mais novo) segunda condicao, com as mesmas
+                     chaves (if2_offsets, if2_type, if2_mask, if2_value,
+                     if2_abs_above, if2_vector): a regra so roda quando as duas
+                     valem (ex.: carro andando E nao e moto).
+  ignore_new_below   (plugin 1.6.0 ou mais novo) nao vibra quando o valor novo
+                     fica abaixo deste (ex.: 1: um slot de arma que esvazia).
+  group              (plugin 1.6.0 ou mais novo) regras com o mesmo nome:
+                     quando duas ou mais disparam juntas, nenhuma vibra.
+  repeat_frames      (plugin 1.6.0 ou mais novo) so dispara quando o disparo
+                     anterior da regra foi ha no maximo esse numero de
+                     quadros (pula o primeiro tiro de uma sequencia).
   enabled            0 desliga a regra.
+  version            (plugin 1.5.0 ou mais novo) so para estas versoes do
+                     disco, como o log mostra: "3.00", "1.05, 2.00", ou
+                     "!3.00" para todas menos a 3.00. Vale tambem em [patch].
 
 As chaves do [main] estao explicadas no proprio TEMPLATE.ini.
 
@@ -136,6 +172,9 @@ do GTA VCS (Europa) como exemplo.
   log = 2   grava cada mudanca de valor em PSP/PLUGINS/rumble/rumble.log,
             com o numero do quadro.
   log = 3   tambem mostra cada passo dos ponteiros uma vez por segundo.
+  dump = N  (plugin 1.5.0 ou mais novo) mude N com o jogo aberto e a RAM do
+            jogo e salva em PSP/PLUGINS/rumble/ram_N.bin (a partir de
+            0x08800000). Compare dois dumps para achar enderecos.
 
 Teste tambem carregar um save, morrer, cenas e menus: eles costumam mudar
 valores sem o jogador fazer nada. max_delta, settle_frames e if_* servem
@@ -144,7 +183,52 @@ para filtrar isso.
 Quando terminar, volte para log = 0 ou log = 1.
 
 
-6. ENVIE
+6. USANDO UM ASSISTENTE DE IA (OPCIONAL)
+----------------------------------------
+
+Da para fazer as regras com a ajuda de um assistente de IA (Claude, ChatGPT,
+Gemini...). A maioria das regras do GTA Vice City Stories foi feita assim. A
+IA nao roda o jogo: ela le o que voce manda, escreve as regras e le os logs;
+voce testa no jogo e diz o que esta certo ou errado.
+
+Mande para a IA no comeco:
+  - este arquivo e o rules/TEMPLATE.ini, para ela saber todas as chaves;
+  - um arquivo de regras que funciona, como exemplo (qualquer .ini do zip do
+    archive.org);
+  - o ID do jogo e, se tiver, codigos CWCheat do jogo;
+  - o que voce quer que vibre, e como e na versao de console.
+
+Uma primeira mensagem para copiar:
+
+  Quero adicionar vibracao do controle ao jogo de PSP <nome do jogo> (<ID>)
+  com o PPSSPP Rumble Plugin. Em anexo estao o COMO-CONTRIBUIR.txt e o
+  TEMPLATE.ini do plugin, um arquivo de regras de exemplo e os codigos
+  CWCheat do jogo. Escreva um <ID>.ini com log = 2, comecando por: dano no
+  jogador e tiros. Explique cada endereco que usar e de onde ele veio. Nao
+  invente enderecos: se algum nao estiver nos codigos, me diga como acha-lo
+  com log e dump.
+
+Depois trabalhe em rodadas:
+  1. Coloque o arquivo em PSP/PLUGINS/rumble/rules/, jogue e faca o que
+     deveria vibrar.
+  2. Mande para a IA o PSP/PLUGINS/rumble/rumble.log e diga o que aconteceu
+     ("vibrou quando levei tiro, mas tambem quando carreguei o save").
+  3. Quando faltar um endereco, use dump = N antes e depois do acontecimento
+     e mande para a IA os arquivos ram_N.bin (compactados). Ela pode
+     compara-los e achar o valor que mudou. Os dumps tem so a memoria do
+     jogo emulado.
+  4. Uma mudanca de cada vez: peca exatamente o que quer e teste de novo.
+
+Dicas:
+  - Logs valem mais que descricoes: com log = 2 a IA ve cada valor e o
+    quadro em que ele mudou.
+  - A IA pode errar com toda a confianca. Nunca fique com uma regra que voce
+    nao viu funcionando no jogo e no rumble.log.
+  - Se a IA pedir um recurso novo no plugin, tente antes com as chaves que
+    ja existem (if_*, min_delta, ignore_below, frames, delay_frames).
+
+
+7. ENVIE
 --------
 
 Mande o arquivo <ID>.ini por e-mail para:
@@ -154,10 +238,6 @@ Mande o arquivo <ID>.ini por e-mail para:
 Assunto: Regras de vibracao - <nome do jogo> (<ID>)
 
 No e-mail, diga:
-  - nome do jogo, regiao e ID;
-  - versao do disco, se souber (DISC_VERSION no PARAM.SFO);
-  - o que vibra (dano, tiros, batidas...);
-  - se testou no jogo e em qual configuracao (versao do RetroArch, sistema,
-    controle).
+  - o que vibra (dano, tiros, batidas...).
 
 Envie so regras testadas no jogo, ou avise que nao foram testadas.

@@ -103,10 +103,27 @@ Every key:
   max_strength       The strongest this rule may rumble, in %. In [main]
                      it caps every rule.
 
-All strengths are relative to the plugin's maximum: 100% in a rules file is
-60% of the controller's motor (calibrated on the PS2 GTA games).
+Strengths go from 0 to 100%: 100% in a rules file is 50% of the controller
+motor's full strength.
   ignore_below       Ignore changes that start below this value (e.g. a
                      burning car losing health by itself).
+  delay_frames       (plugin 1.6.0+) the pulse starts this many frames
+                     (1/60 s) after the trigger (e.g. a grenade that
+                     explodes 2 s after it is thrown).
+  if_abs_below       (plugin 1.6.0+) like if_abs_above, but holds when the
+                     value (or the vector length) is below.
+  if_minus_address,  (plugin 1.6.0+) with if_vector: use the difference to
+  if_minus_offsets   this second vector, i.e. the distance between two
+                     points (e.g. explosion and player).
+  cancel_address,    (plugin 1.6.0+) with delay_frames: the pulse is
+  cancel_offsets,    cancelled if this value changes between the trigger
+  cancel_type        and the pulse (e.g. health going up when entering an
+                     ambulance).
+  if_track           (plugin 1.6.0+) 1 = keep following the value while the
+                     if_ condition is off, so a change in the same frame the
+                     condition turns on still counts.
+  ignore_above       (plugin 1.6.0+) ignore changes that start above this
+                     value (e.g. a wheel landing from the air, at 1.0).
   min_delta,         Smallest and largest change that counts.
   max_delta
   frames             Rumble duration, in frames.
@@ -116,7 +133,27 @@ All strengths are relative to the plugin's maximum: 100% in a rules file is
   if_address,        Optional condition: the rule only runs while this value
   if_offsets,        is nonzero (or while value & if_mask is nonzero).
   if_type, if_mask   Example: "the player is in a vehicle".
+  if_value           (plugin 1.6.0+) with the condition: only while the value
+                     is one of these ("33, 32"), or none of them ("!30, 31").
+  if_abs_above       (plugin 1.6.0+) with the condition: only while its
+                     absolute value is above this (a wheel turning either way).
+  if_vector          (plugin 1.6.0+) 2 or 3: if_abs_above compares the length
+                     of that many floats in a row (a speed vector).
+  if2_address etc.   (plugin 1.6.0+) a second condition with the same keys
+                     (if2_offsets, if2_type, if2_mask, if2_value,
+                     if2_abs_above, if2_vector): the rule runs only while
+                     both hold (e.g. car moving AND not a bike).
+  ignore_new_below   (plugin 1.6.0+) no rumble when the new value is below
+                     this (e.g. 1: a weapon slot that empties).
+  group              (plugin 1.6.0+) rules sharing this name: when two or
+                     more fire on the same frame, none rumbles.
+  repeat_frames      (plugin 1.6.0+) only fires when the rule's previous
+                     trigger was at most this many frames ago (skips the
+                     first shot of a burst).
   enabled            0 turns the rule off.
+  version            (plugin 1.5.0+) only for these disc versions, as the
+                     log shows them: "3.00", "1.05, 2.00", or "!3.00" for
+                     every version but 3.00. Also works in [patch].
 
 The [main] keys are explained in TEMPLATE.ini itself.
 
@@ -134,6 +171,9 @@ can. See the GTA VCS (Europe) rules file for an example.
   log = 2   writes every value change to PSP/PLUGINS/rumble/rumble.log,
             with the frame number.
   log = 3   also shows each pointer step once a second.
+  dump = N  (plugin 1.5.0+) change N while the game runs and the game RAM
+            is saved to PSP/PLUGINS/rumble/ram_N.bin (from 0x08800000).
+            Compare two dumps to find addresses.
 
 Also test loading a save, dying, cutscenes and menus: they often change
 values without the player doing anything. max_delta, settle_frames and if_*
@@ -142,7 +182,50 @@ are there to filter those out.
 When you are done, set log back to 0 or 1.
 
 
-6. SEND IT
+6. USING AN AI ASSISTANT (OPTIONAL)
+-----------------------------------
+
+You can make rules with the help of an AI chat assistant (Claude, ChatGPT,
+Gemini...). Most of the rules for GTA Vice City Stories were made this way.
+The AI does not run the game: it reads what you give it, writes the rules
+and reads the logs; you test in the game and say what feels right or wrong.
+
+Give the AI at the start:
+  - this file and rules/TEMPLATE.ini, so it knows every key;
+  - a working rules file as an example (any .ini from the archive.org zip);
+  - the game ID and, if you have them, CWCheat codes for the game;
+  - what you want to rumble, and how it feels on the console version.
+
+A first message you can copy:
+
+  I want to add controller rumble to the PSP game <game name> (<ID>) with
+  the PPSSPP Rumble Plugin. Attached are the plugin's HOW-TO-CONTRIBUTE.txt,
+  TEMPLATE.ini, an example rules file and the game's CWCheat codes. Write a
+  <ID>.ini with log = 2, starting with: damage to the player and gunfire.
+  Explain every address you use and where it came from. Do not guess
+  addresses: if one is not in the codes, tell me how to find it with log
+  and dump.
+
+Then work in rounds:
+  1. Put the file in PSP/PLUGINS/rumble/rules/, play, and do the thing that
+     should rumble.
+  2. Send the AI PSP/PLUGINS/rumble/rumble.log and say what happened ("it
+     rumbled when I got shot, but also when I loaded the save").
+  3. When an address is missing, use dump = N before and after the event and
+     give the AI the ram_N.bin files (compressed). It can compare them and
+     find the value that changed. Dumps hold only the emulated game's memory.
+  4. One change at a time: ask for exactly what you want and test again.
+
+Tips:
+  - Logs are better than descriptions: with log = 2 the AI sees every value
+    and the frame where it changed.
+  - An AI can be confidently wrong. Never keep a rule that you did not see
+    working in the game and in rumble.log.
+  - If the AI asks for a new plugin feature, try first with the keys that
+    already exist (if_*, min_delta, ignore_below, frames, delay_frames).
+
+
+7. SEND IT
 ----------
 
 E-mail the <ID>.ini file to:
@@ -152,10 +235,6 @@ E-mail the <ID>.ini file to:
 Subject: Rumble rules - <game name> (<ID>)
 
 In the e-mail, tell:
-  - the game's name, region and ID;
-  - the disc version, if you know it (DISC_VERSION in PARAM.SFO);
-  - what rumbles (damage, gunfire, crashes...);
-  - whether you tested it in the game, and on which setup (RetroArch
-    version, OS, controller).
+  - what rumbles (damage, gunfire, crashes...).
 
 Please only send rules you tested in the game, or say they are untested.

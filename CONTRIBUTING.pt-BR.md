@@ -78,16 +78,30 @@ Todas as chaves:
 | `min_strength` | Com `scale`: a força mínima de um gatilho, em %, para mudanças pequenas ainda serem sentidas. |
 | `max_strength` | A força máxima desta regra, em %. No `[main]`, vale como teto para todas as regras. |
 | `ignore_below` | Gatilhos de mudança: ignora mudanças que começam abaixo deste valor (ex.: carro pegando fogo perdendo lataria sozinho). |
+| `if_abs_below` | Plugin 1.6.0 ou mais novo. Como `if_abs_above`, mas vale quando o valor (ou o tamanho do vetor) é menor. |
+| `if_minus_address`, `if_minus_offsets` | Plugin 1.6.0 ou mais novo. Com `if_vector`: usa a diferença até este segundo vetor, ou seja, a distância entre dois pontos (ex.: explosão e jogador). |
+| `cancel_address`, `cancel_offsets`, `cancel_type` | Plugin 1.6.0 ou mais novo. Com `delay_frames`: a vibração é cancelada se este valor mudar entre o gatilho e a vibração, ex.: vida que sobe ao entrar numa ambulância. |
+| `if_track` | Plugin 1.6.0 ou mais novo. `1` = continua seguindo o valor enquanto a condição `if_` está desligada, para contar uma mudança no mesmo quadro em que a condição liga. |
+| `delay_frames` | Plugin 1.6.0 ou mais novo. Gatilhos de mudança: a vibração começa este número de quadros (1/60 s) depois do gatilho, ex.: granada que explode 2 s depois de jogada. |
+| `ignore_above` | Plugin 1.6.0 ou mais novo. Gatilhos de mudança: ignora mudanças que começam acima deste valor (ex.: roda voltando do ar, em 1,0). |
 | `min_delta`, `max_delta` | Menor e maior mudança que contam. |
 | `frames` | Duração de um gatilho, em quadros (60 = 1 s). |
 | `settle_frames` | Quando o endereço aparece ou muda (início, carregar save, veículo novo), só observa por esse tempo antes de reagir. Valores indo no sentido "contrário" (subindo, numa regra `decrease`) recomeçam a espera. Padrão: o do `[main]`. |
 | `if_address`, `if_offsets`, `if_type`, `if_mask` | Condição opcional: a regra só vale enquanto este valor não for zero (ou enquanto `valor & if_mask` não for zero). O GTA VCS usa para "o jogador está num veículo". |
+| `if_value` | Plugin 1.6.0 ou mais novo. Junto com a condição acima: a regra só vale enquanto o valor (depois do `if_mask`, se houver) for um destes, por exemplo `33, 32`, ou nenhum deles com `!`, por exemplo `!30, 31`. O GTA VCS usa para diferenciar as armas pesadas. |
+| `if_abs_above` | Plugin 1.6.0 ou mais novo. Junto com a condição acima: a regra só vale enquanto o valor absoluto (lido como `if_type`) for maior que este, por exemplo uma roda girando em qualquer sentido. |
+| `if_vector` | Plugin 1.6.0 ou mais novo. `2` ou `3`: com `if_abs_above`, compara o comprimento de 2 ou 3 floats seguidos no endereço da condição, por exemplo um vetor de velocidade. |
+| `if2_address`, `if2_offsets`, `if2_type`, `if2_mask`, `if2_value`, `if2_abs_above`, `if2_vector` | Plugin 1.6.0 ou mais novo. Segunda condição, com as mesmas chaves do `if_*`. A regra só roda quando as duas valem (ex.: carro andando e não é moto). |
+| `ignore_new_below` | Plugin 1.6.0 ou mais novo. Não vibra quando o valor novo fica abaixo deste, por exemplo `1` para um slot de arma que esvazia não vibrar. |
+| `group` | Plugin 1.6.0 ou mais novo. Um nome comum a várias regras: quando duas ou mais disparam no mesmo quadro, nenhuma vibra. O GTA VCS usa para o cheat de armas, que enche todos os slots de uma vez, não vibrar. |
+| `repeat_frames` | Plugin 1.6.0 ou mais novo. A regra só dispara quando o disparo anterior dela foi há no máximo esse número de quadros, então o primeiro tiro de uma sequência não dispara. O GTA VCS usa para somar o motor fraco a partir do segundo tiro seguido da SPAS-12. |
 | `enabled` | `0` desliga a regra. |
+| `version` | Plugin 1.5.0 ou mais novo. Só para estas versões do disco (`DISC_VERSION` no `PARAM.SFO`, mostrada no log): `3.00`, `1.05, 2.00`, ou `!3.00` para todas menos a 3.00. Também vale em `[patch]`. |
 
 As chaves do `[main]` estão explicadas no `TEMPLATE.ini`.
 
-Todas as forças são relativas ao máximo do plugin: 100% num arquivo de
-regras equivale a 60% do motor do controle, nível calibrado pelos GTAs de PS2.
+As forças vão de 0 a 100%: 100% num arquivo de regras equivale a 50% da força
+máxima do motor do controle.
 
 ### Patches: quando o jogo não guarda um ponteiro utilizável
 
@@ -119,20 +133,76 @@ e diga isso no arquivo.
 - `log = 2` grava cada mudança de valor em `PSP/PLUGINS/rumble/rumble.log`, com
   o número do quadro; `log = 3` também mostra cada passo dos ponteiros uma vez
   por segundo.
+- `dump = N` no `[main]` (plugin 1.5.0 ou mais novo): mude N com o jogo aberto
+  (o arquivo é relido a cada segundo) e a RAM do jogo é salva em
+  `PSP/PLUGINS/rumble/ram_N.bin`, a partir de 0x08800000. Faça dois dumps (por
+  exemplo, antes e depois de atirar) e compare num editor hexadecimal ou numa
+  ferramenta de busca de memória para achar endereços. O valor de N ao iniciar
+  nunca gera dump.
 - Teste carregar um save, morrer, cenas e menus: eles costumam mudar valores
   sem o jogador fazer nada. `max_delta`, `settle_frames` e `if_*` servem para
   filtrar isso.
+
+## Usando um assistente de IA
+
+Dá para fazer as regras com a ajuda de um assistente de IA (Claude, ChatGPT,
+Gemini...). A maioria das regras do GTA Vice City Stories foi feita assim. A
+IA não roda o jogo: ela lê o que você manda, escreve as regras e lê os logs, e
+você testa no jogo e diz o que está certo ou errado.
+
+**O que mandar para a IA no começo:**
+
+- este arquivo (`CONTRIBUTING.pt-BR.md`) e o `TEMPLATE.ini`, para ela saber
+  todas as chaves;
+- um arquivo de regras que funciona, como exemplo (qualquer `.ini` do zip do
+  [archive.org](https://archive.org/details/ppsspp_rumble_plugin));
+- o ID do jogo e, se tiver, códigos CWCheat do jogo (eles mostram onde ficam
+  vida, munição, dinheiro e o ponteiro do jogador);
+- o que você quer que vibre, e como é na versão de console, se puder comparar
+  (por exemplo, a versão de PS2).
+
+**Uma primeira mensagem para copiar:**
+
+> Quero adicionar vibração do controle ao jogo de PSP `<nome do jogo>`
+> (`<ID>`) com o PPSSPP Rumble Plugin. Em anexo estão o CONTRIBUTING.pt-BR.md
+> e o TEMPLATE.ini do plugin, um arquivo de regras de exemplo e os códigos
+> CWCheat do jogo. Escreva um `<ID>.ini` com `log = 2`, começando por: dano
+> no jogador e tiros. Explique cada endereço que usar e de onde ele veio. Não
+> invente endereços: se algum não estiver nos códigos, me diga como achá-lo
+> com `log` e `dump`.
+
+**Depois trabalhe em rodadas:**
+
+1. Coloque o arquivo que a IA escreveu em `PSP/PLUGINS/rumble/rules/`, jogue
+   e faça o que deveria vibrar (levar um tiro, atirar, bater...).
+2. Mande para a IA o `PSP/PLUGINS/rumble/rumble.log` e diga o que aconteceu:
+   "vibrou quando levei tiro, mas também quando carreguei o save", "nada
+   vibrou quando bati o carro".
+3. Quando faltar um endereço, use `dump = N` antes e depois do acontecimento
+   e mande para a IA os arquivos `ram_N.bin` (compactados). Ela pode
+   compará-los e achar o valor que mudou. Os dumps têm só a memória do jogo
+   emulado.
+4. Uma mudança de cada vez: peça exatamente o que quer ("deixe o tiro mais
+   longo", "não vibre na areia") e teste de novo.
+
+**Dicas:**
+
+- Logs valem mais que descrições: com `log = 2` a IA vê cada valor e o quadro
+  exato em que ele mudou.
+- Peça para a IA testar o que puder (por exemplo, conferir o seu log com a
+  regra nova) antes de você jogar de novo.
+- A IA pode errar com toda a confiança. Nunca fique com uma regra que você não
+  viu funcionando no jogo e no `rumble.log`.
+- Se a IA pedir um recurso novo no plugin, tente antes com as chaves que já
+  existem: quase tudo dá para fazer com `if_*`, `min_delta`, `ignore_below`,
+  `frames` e `delay_frames`.
 
 ## 4. Envie
 
 Mande o seu `<ID>.ini` por e-mail para **misaelvieira93@vivaldi.net**, com o
 assunto `Regras de vibracao - <nome do jogo> (<ID>)`. Diga:
 
-- nome do jogo, região e ID;
-- versão do disco, se souber (`DISC_VERSION` no `PARAM.SFO`);
-- o que vibra (dano, tiros, batidas...);
-- se testou no jogo e em qual configuração (versão do RetroArch, sistema,
-  controle).
+- o que vibra (dano, tiros, batidas...).
 
 Os arquivos de regras são publicados em
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),
