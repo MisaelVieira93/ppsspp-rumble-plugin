@@ -58,7 +58,7 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 | Meio-fio (carro e moto) | ✅ | ✅ | ✅ | ✅ ¹ |
 | Grama e outros chãos, de moto | ✅ | ✅ | ✅ | ✅ ¹ |
 | Grama e outros chãos, de carro | ✅ | ✅ | ✅ | — |
-| Ondulações da rua e saltos de carro | — | — | ✅ | ✅ ¹ |
+| Trem em movimento perto do jogador | — | — | ✅ | ✅ ³ |
 | Atropelamento | ✅ | ✅ | ✅ | — |
 | Granada comum | ✅ | ✅ | ✅ | ✅ ¹ |
 | Granada remota e explosão de míssil | ✅ | ✅ | ✅ | — |
@@ -66,7 +66,8 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 | Estrela de suborno | ✅ | ✅ | ✅ | ✅ ¹ ² |
 
 ¹ Menos no disco americano 1.02.<br>
-² A última estrela de procurado só vibra quando o jogador está a pé.
+² A última estrela de procurado só vibra quando o jogador está a pé.<br>
+³ Menos nos discos americanos 1.02 e 1.04.
 
 ## Requisitos
 
