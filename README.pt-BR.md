@@ -84,7 +84,7 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 
 | Sistema | Vibração |
 | --- | --- |
-| Linux | **Testado** com DualSense e 8BitDo Ultimate 2C Wired. Precisa do PPSSPP 2.0.3 ou mais novo, que inclui o [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). Até a 2.0.3 sair, use as [versões de desenvolvimento](https://www.ppsspp.org/devbuilds/). |
+| Linux | **Testado** Precisa do PPSSPP 2.0.3 ou mais novo. |
 | macOS | Deve funcionar a partir da mesma versão, mas não foi testado. |
 | Windows | Pode funcionar com controles estilo Xbox (XInput), mas não foi testado. |
 | Android | Não suportado. |
