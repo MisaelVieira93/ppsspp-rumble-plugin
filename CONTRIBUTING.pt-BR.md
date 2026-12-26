@@ -65,43 +65,82 @@ frames = 3                 ; quanto tempo um gatilho vibra
 settle_frames = 0          ; espera desta regra quando o endereço aparece
 ```
 
-Todas as chaves:
+Todas as chaves, por assunto:
+
+**Onde fica o valor**
 
 | Chave | Significado |
 | --- | --- |
 | `address`, `offsets` | Onde fica o valor. Com `offsets`, `address` guarda um ponteiro; cada offset, menos o último, é mais um passo de ponteiro. |
 | `type` | Tamanho e tipo do valor. |
+
+**Quando dispara**
+
+| Chave | Significado |
+| --- | --- |
 | `trigger` | `decrease`/`increase`/`change` disparam quando o valor muda pelo menos `min_delta` (e no máximo `max_delta`, se houver). `nonzero`, `above`, `below` (com `threshold`) vibram enquanto valerem. |
+| `min_delta`, `max_delta` | Menor e maior mudança que contam. |
+| `ignore_below` | Gatilhos de mudança: ignora mudanças que começam abaixo deste valor (ex.: carro pegando fogo perdendo lataria sozinho). |
+| `ignore_above` | Plugin 1.6.0 ou mais novo. Gatilhos de mudança: ignora mudanças que começam acima deste valor (ex.: roda voltando do ar, em 1,0). |
+| `ignore_new_below` | Plugin 1.6.0 ou mais novo. Não vibra quando o valor novo fica abaixo deste, por exemplo `1` para um slot de arma que esvazia não vibrar. |
+| `repeat_frames` | Plugin 1.6.0 ou mais novo. A regra só dispara quando o disparo anterior dela foi há no máximo esse número de quadros, então o primeiro tiro de uma sequência não dispara. O GTA VCS usa para somar o motor fraco a partir do segundo tiro seguido da SPAS-12. |
+| `group` | Plugin 1.6.0 ou mais novo. Um nome comum a várias regras: quando duas ou mais disparam no mesmo quadro, nenhuma vibra. O GTA VCS usa para o cheat de armas, que enche todos os slots de uma vez, não vibrar. |
+
+**Força**
+
+| Chave | Significado |
+| --- | --- |
 | `motor` | `strong` = motor esquerdo/grande, `weak` = direito/pequeno, `both` = os dois. |
 | `strength` | Força fixa, em %. |
 | `scale` | No lugar de `strength`: % por unidade de mudança (10 de dano × `scale = 3` = 30%). |
 | `min_strength` | Com `scale`: a força mínima de um gatilho, em %, para mudanças pequenas ainda serem sentidas. |
 | `max_strength` | A força máxima desta regra, em %. No `[main]`, vale como teto para todas as regras. |
-| `ignore_below` | Gatilhos de mudança: ignora mudanças que começam abaixo deste valor (ex.: carro pegando fogo perdendo lataria sozinho). |
-| `if_abs_below` | Plugin 1.6.0 ou mais novo. Como `if_abs_above`, mas vale quando o valor (ou o tamanho do vetor) é menor. |
-| `if_minus_address`, `if_minus_offsets` | Plugin 1.6.0 ou mais novo. Com `if_vector`: usa a diferença até este segundo vetor, ou seja, a distância entre dois pontos (ex.: explosão e jogador). |
-| `cancel_address`, `cancel_offsets`, `cancel_type` | Plugin 1.6.0 ou mais novo. Com `delay_frames`: a vibração é cancelada se este valor mudar entre o gatilho e a vibração, ex.: vida que sobe ao entrar numa ambulância. |
-| `if_track` | Plugin 1.6.0 ou mais novo. `1` = continua seguindo o valor enquanto a condição `if_` está desligada, para contar uma mudança no mesmo quadro em que a condição liga. |
-| `delay_frames` | Plugin 1.6.0 ou mais novo. Gatilhos de mudança: a vibração começa este número de quadros (1/60 s) depois do gatilho, ex.: granada que explode 2 s depois de jogada. |
-| `ignore_above` | Plugin 1.6.0 ou mais novo. Gatilhos de mudança: ignora mudanças que começam acima deste valor (ex.: roda voltando do ar, em 1,0). |
-| `min_delta`, `max_delta` | Menor e maior mudança que contam. |
+
+**Duração e espera**
+
+| Chave | Significado |
+| --- | --- |
 | `frames` | Duração de um gatilho, em quadros (60 = 1 s). |
+| `delay_frames` | Plugin 1.6.0 ou mais novo. Gatilhos de mudança: a vibração começa este número de quadros (1/60 s) depois do gatilho, ex.: granada que explode 2 s depois de jogada. |
+| `cancel_address`, `cancel_offsets`, `cancel_type` | Plugin 1.6.0 ou mais novo. Com `delay_frames`: a vibração é cancelada se este valor mudar entre o gatilho e a vibração, ex.: vida que sobe ao entrar numa ambulância. |
 | `settle_frames` | Quando o endereço aparece ou muda (início, carregar save, veículo novo), só observa por esse tempo antes de reagir. Valores indo no sentido "contrário" (subindo, numa regra `decrease`) recomeçam a espera. Padrão: o do `[main]`. |
+
+**Condições (a regra só vale enquanto...)**
+
+| Chave | Significado |
+| --- | --- |
 | `if_address`, `if_offsets`, `if_type`, `if_mask` | Condição opcional: a regra só vale enquanto este valor não for zero (ou enquanto `valor & if_mask` não for zero). O GTA VCS usa para "o jogador está num veículo". |
 | `if_value` | Plugin 1.6.0 ou mais novo. Junto com a condição acima: a regra só vale enquanto o valor (depois do `if_mask`, se houver) for um destes, por exemplo `33, 32`, ou nenhum deles com `!`, por exemplo `!30, 31`. O GTA VCS usa para diferenciar as armas pesadas. |
 | `if_abs_above` | Plugin 1.6.0 ou mais novo. Junto com a condição acima: a regra só vale enquanto o valor absoluto (lido como `if_type`) for maior que este, por exemplo uma roda girando em qualquer sentido. |
+| `if_abs_below` | Plugin 1.6.0 ou mais novo. Como `if_abs_above`, mas vale quando o valor (ou o tamanho do vetor) é menor. |
 | `if_vector` | Plugin 1.6.0 ou mais novo. `2` ou `3`: com `if_abs_above`, compara o comprimento de 2 ou 3 floats seguidos no endereço da condição, por exemplo um vetor de velocidade. |
+| `if_minus_address`, `if_minus_offsets` | Plugin 1.6.0 ou mais novo. Com `if_vector`: usa a diferença até este segundo vetor, ou seja, a distância entre dois pontos (ex.: explosão e jogador). |
+| `if_track` | Plugin 1.6.0 ou mais novo. `1` = continua seguindo o valor enquanto a condição `if_` está desligada, para contar uma mudança no mesmo quadro em que a condição liga. |
 | `if2_address`, `if2_offsets`, `if2_type`, `if2_mask`, `if2_value`, `if2_abs_above`, `if2_vector` | Plugin 1.6.0 ou mais novo. Segunda condição, com as mesmas chaves do `if_*`. A regra só roda quando as duas valem (ex.: carro andando e não é moto). |
-| `ignore_new_below` | Plugin 1.6.0 ou mais novo. Não vibra quando o valor novo fica abaixo deste, por exemplo `1` para um slot de arma que esvazia não vibrar. |
-| `group` | Plugin 1.6.0 ou mais novo. Um nome comum a várias regras: quando duas ou mais disparam no mesmo quadro, nenhuma vibra. O GTA VCS usa para o cheat de armas, que enche todos os slots de uma vez, não vibrar. |
-| `repeat_frames` | Plugin 1.6.0 ou mais novo. A regra só dispara quando o disparo anterior dela foi há no máximo esse número de quadros, então o primeiro tiro de uma sequência não dispara. O GTA VCS usa para somar o motor fraco a partir do segundo tiro seguido da SPAS-12. |
+| `if3_address`, `if3_offsets`, ... | Plugin 1.6.3 ou mais novo. Terceira condição, com as mesmas chaves do `if2_*`. A regra só roda quando todas valem. |
+
+**Outras**
+
+| Chave | Significado |
+| --- | --- |
 | `enabled` | `0` desliga a regra. |
 | `version` | Plugin 1.5.0 ou mais novo. Só para estas versões do disco (`DISC_VERSION` no `PARAM.SFO`, mostrada no log): `3.00`, `1.05, 2.00`, ou `!3.00` para todas menos a 3.00. Também vale em `[patch]`. |
 
 As chaves do `[main]` estão explicadas no `TEMPLATE.ini`.
 
+**Limites** (plugin 1.6.3): 160 regras e 96 KB por arquivo, 3 condições por
+regra, 8 valores numa lista do `if_value`, 8 patches. As regras acima do
+limite são ignoradas, e o log avisa; um arquivo com mais de 96 KB é cortado. O
+plugin 1.6.0 para em 64 regras e 64 KB. Uma regra de outra versão do disco
+(`version`) também conta.
+
 As forças vão de 0 a 100%: 100% num arquivo de regras equivale a 50% da força
 máxima do motor do controle.
+
+### Discos diferentes com o mesmo ID
+
+Quando duas versões do disco têm o mesmo ID mas endereços diferentes, mantenha
+uma cópia de cada regra por versão, marcada com `version`.
 
 ### Patches: quando o jogo não guarda um ponteiro utilizável
 
@@ -121,10 +160,11 @@ write = 0x08953AE8 0x0A200805   ; ...e o salto para ele
 
 As escritas acontecem uma vez, depois que o plugin inicia, e só se todos os
 `check` baterem; senão o log diz que o patch não foi aplicado (normalmente
-outra versão do jogo). As palavras que também são conferidas são escritas por
-último, para o desvio só passar a valer com o código dele completo. Patches
-exigem assembly MIPS; sempre que possível, copie de códigos CWCheat testados
-e diga isso no arquivo.
+outra versão do jogo). As palavras que também são conferidas são escritas por último, para
+o desvio só passar a valer com o código dele completo.
+
+Patches exigem assembly MIPS; sempre que possível, copie de códigos CWCheat
+testados.
 
 ## 3. Teste
 
@@ -167,9 +207,9 @@ você testa no jogo e diz o que está certo ou errado.
 > (`<ID>`) com o PPSSPP Rumble Plugin. Em anexo estão o CONTRIBUTING.pt-BR.md
 > e o TEMPLATE.ini do plugin, um arquivo de regras de exemplo e os códigos
 > CWCheat do jogo. Escreva um `<ID>.ini` com `log = 2`, começando por: dano
-> no jogador e tiros. Explique cada endereço que usar e de onde ele veio. Não
-> invente endereços: se algum não estiver nos códigos, me diga como achá-lo
-> com `log` e `dump`.
+> no jogador e tiros. Não invente
+> endereços: se algum não estiver nos códigos, me diga como achá-lo com `log` e
+> `dump`.
 
 **Depois trabalhe em rodadas:**
 
@@ -202,12 +242,13 @@ você testa no jogo e diz o que está certo ou errado.
 Mande o seu `<ID>.ini` por e-mail para **misaelvieira93@vivaldi.net**, com o
 assunto `Regras de vibracao - <nome do jogo> (<ID>)`. Diga:
 
-- o que vibra (dano, tiros, batidas...).
+- o nome do jogo, a região e a versão do disco (ela aparece no `rumble.log`);
+- o que vibra (dano, tiros, batidas...);
+- o que você testou no jogo e o que não testou.
 
 Os arquivos de regras são publicados em
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),
 e não neste repositório: não abra pull requests com regras de jogos.
-Envie só regras testadas no jogo, ou avise que não foram testadas.
 
 # Contribuindo com código
 

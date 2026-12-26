@@ -103,9 +103,6 @@ Todas as chaves:
   min_strength       Com scale: a forca minima de um gatilho, em %.
   max_strength       A forca maxima desta regra, em %. No [main], vale como
                      teto para todas as regras.
-
-As forcas vao de 0 a 100%: 100% num arquivo de regras equivale a 50% da forca
-maxima do motor do controle.
   ignore_below       Ignora mudancas que comecam abaixo deste valor (ex.:
                      carro pegando fogo perdendo lataria sozinho).
   delay_frames       (plugin 1.6.0 ou mais novo) a vibracao comeca este numero
@@ -143,6 +140,8 @@ maxima do motor do controle.
                      chaves (if2_offsets, if2_type, if2_mask, if2_value,
                      if2_abs_above, if2_vector): a regra so roda quando as duas
                      valem (ex.: carro andando E nao e moto).
+  if3_address etc.   (plugin 1.6.3 ou mais novo) terceira condicao, com as
+                     mesmas chaves do if2_*: todas precisam valer.
   ignore_new_below   (plugin 1.6.0 ou mais novo) nao vibra quando o valor novo
                      fica abaixo deste (ex.: 1: um slot de arma que esvazia).
   group              (plugin 1.6.0 ou mais novo) regras com o mesmo nome:
@@ -155,6 +154,15 @@ maxima do motor do controle.
                      disco, como o log mostra: "3.00", "1.05, 2.00", ou
                      "!3.00" para todas menos a 3.00. Vale tambem em [patch].
 
+As forcas vao de 0 a 100%: 100% num arquivo de regras equivale a 50% da forca
+maxima do motor do controle.
+
+Limites (plugin 1.6.3): 160 regras e 96 KB por arquivo, 3 condicoes por
+regra, 8 valores numa lista do if_value, 8 patches. As regras acima do
+limite sao ignoradas, e o log avisa; um arquivo com mais de 96 KB e cortado.
+O plugin 1.6.0 para em 64 regras e 64 KB. Uma regra de outra versao do disco
+(version) tambem conta.
+
 As chaves do [main] estao explicadas no proprio TEMPLATE.ini.
 
 Avancado: quando o jogo nao guarda um ponteiro utilizavel (o GTA VCS nao
@@ -164,6 +172,9 @@ codigo do jogo, como fazem os codigos "enable" do CWCheat. Todas as linhas
 "write = ENDERECO VALOR" sao escritas uma vez. Patches exigem assembly MIPS:
 copie de codigos CWCheat testados sempre que puder. Veja o arquivo de regras
 do GTA VCS (Europa) como exemplo.
+
+Quando duas versoes do disco tem o mesmo ID mas enderecos diferentes,
+mantenha uma copia de cada regra por versao, marcada com version.
 
 
 5. TESTE
@@ -204,9 +215,8 @@ Uma primeira mensagem para copiar:
   com o PPSSPP Rumble Plugin. Em anexo estao o COMO-CONTRIBUIR.txt e o
   TEMPLATE.ini do plugin, um arquivo de regras de exemplo e os codigos
   CWCheat do jogo. Escreva um <ID>.ini com log = 2, comecando por: dano no
-  jogador e tiros. Explique cada endereco que usar e de onde ele veio. Nao
-  invente enderecos: se algum nao estiver nos codigos, me diga como acha-lo
-  com log e dump.
+  jogador e tiros. Nao invente enderecos: se algum nao estiver nos
+  codigos, me diga como acha-lo com log e dump.
 
 Depois trabalhe em rodadas:
   1. Coloque o arquivo em PSP/PLUGINS/rumble/rules/, jogue e faca o que
@@ -238,6 +248,6 @@ Mande o arquivo <ID>.ini por e-mail para:
 Assunto: Regras de vibracao - <nome do jogo> (<ID>)
 
 No e-mail, diga:
-  - o que vibra (dano, tiros, batidas...).
-
-Envie so regras testadas no jogo, ou avise que nao foram testadas.
+  - o nome do jogo, a regiao e a versao do disco (ela aparece no rumble.log);
+  - o que vibra (dano, tiros, batidas...);
+  - o que voce testou no jogo e o que nao testou.

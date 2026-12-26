@@ -102,9 +102,6 @@ Every key:
   min_strength       With scale: the weakest a trigger may rumble, in %.
   max_strength       The strongest this rule may rumble, in %. In [main]
                      it caps every rule.
-
-Strengths go from 0 to 100%: 100% in a rules file is 50% of the controller
-motor's full strength.
   ignore_below       Ignore changes that start below this value (e.g. a
                      burning car losing health by itself).
   delay_frames       (plugin 1.6.0+) the pulse starts this many frames
@@ -143,6 +140,8 @@ motor's full strength.
                      (if2_offsets, if2_type, if2_mask, if2_value,
                      if2_abs_above, if2_vector): the rule runs only while
                      both hold (e.g. car moving AND not a bike).
+  if3_address etc.   (plugin 1.6.3+) a third condition, same keys as if2_*:
+                     all of them must hold.
   ignore_new_below   (plugin 1.6.0+) no rumble when the new value is below
                      this (e.g. 1: a weapon slot that empties).
   group              (plugin 1.6.0+) rules sharing this name: when two or
@@ -155,6 +154,14 @@ motor's full strength.
                      log shows them: "3.00", "1.05, 2.00", or "!3.00" for
                      every version but 3.00. Also works in [patch].
 
+Strengths go from 0 to 100%: 100% in a rules file is 50% of the controller
+motor's full strength.
+
+Limits (plugin 1.6.3): 160 rules and 96 KB per file, 3 conditions per rule,
+8 values in an if_value list, 8 patches. Rules past the limit are ignored,
+and the log says so; a file over 96 KB is cut. Plugin 1.6.0 stops at 64
+rules and 64 KB. A rule for another disc version (version) also counts.
+
 The [main] keys are explained in TEMPLATE.ini itself.
 
 Advanced: when a game keeps no pointer you can use (GTA VCS keeps none for
@@ -163,6 +170,9 @@ like CWCheat "enable" codes do. Its "check = ADDRESS VALUE" lines must all
 match, or nothing is written; "write = ADDRESS VALUE" lines are then written
 once. Patches need MIPS assembly: copy them from tested CWCheat codes when you
 can. See the GTA VCS (Europe) rules file for an example.
+
+When two disc versions share an ID but not their addresses, keep a copy of
+each rule per version, marked with version.
 
 
 5. TEST
@@ -202,9 +212,8 @@ A first message you can copy:
   the PPSSPP Rumble Plugin. Attached are the plugin's HOW-TO-CONTRIBUTE.txt,
   TEMPLATE.ini, an example rules file and the game's CWCheat codes. Write a
   <ID>.ini with log = 2, starting with: damage to the player and gunfire.
-  Explain every address you use and where it came from. Do not guess
-  addresses: if one is not in the codes, tell me how to find it with log
-  and dump.
+  Do not guess addresses: if one is not in the codes, tell me how to find
+  it with log and dump.
 
 Then work in rounds:
   1. Put the file in PSP/PLUGINS/rumble/rules/, play, and do the thing that
@@ -235,6 +244,6 @@ E-mail the <ID>.ini file to:
 Subject: Rumble rules - <game name> (<ID>)
 
 In the e-mail, tell:
-  - what rumbles (damage, gunfire, crashes...).
-
-Please only send rules you tested in the game, or say they are untested.
+  - the game name, region and disc version (rumble.log shows it);
+  - what rumbles (damage, gunfire, crashes...);
+  - what you tested in the game and what you did not.

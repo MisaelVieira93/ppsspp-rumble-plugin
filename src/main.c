@@ -32,11 +32,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 6);
+PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 6);   /* 1.6.3: only major and minor fit here */
 PSP_HEAP_SIZE_KB(128);
 
 #define PLUGIN_DIR "ms0:/PSP/PLUGINS/rumble/"
-#define MAX_RULES 64
+#define MAX_RULES 160
+#define MAX_CONDS 3
 #define MAX_OFFSETS 8
 
 /* ---- Mailbox read by PPSSPP's 0xA1 cheat ------------------------------ */
@@ -109,10 +110,10 @@ typedef struct {
     int settle;       /* frames left of watching without firing */
     int settled;      /* frames spent settling since the address appeared */
     int settleCfg;    /* this rule's settle_frames, or -1 for [main]'s */
-    /* Optional conditions (if_* and if2_*): the rule only runs while
-     * both hold. Each holds while its value is nonzero (or, with if_mask,
+    /* Optional conditions (if_*, if2_* and if3_*): the rule only runs while
+     * all of them hold. Each holds while its value is nonzero (or, with if_mask,
      * while (value & if_mask) != 0). Same address syntax. */
-    Cond cond[2];
+    Cond cond[MAX_CONDS];
     Cond cancel;        /* with delay_frames: the delayed pulse is dropped if
                          * this value changes between the trigger and the
                          * pulse (cancel_address / cancel_offsets / cancel_type) */
@@ -238,7 +239,7 @@ static void LogF(const char *fmt, ...)
 }
 
 /* No heap: a plugin's newlib heap is empty, so files go in fixed buffers. */
-#define FILE_CAP (64 * 1024)
+#define FILE_CAP (96 * 1024)
 static char fileBuf[FILE_CAP + 1];
 static char outBuf[FILE_CAP + 512];
 
@@ -354,8 +355,7 @@ static void RuleDefaults(Rule *r)
     r->versionOk = 1;
     r->settleCfg = -1;
     r->maxStrength = -1;
-    r->cond[0].type = T_U32;
-    r->cond[1].type = T_U32;
+    for (int i = 0; i < MAX_CONDS; ++i) r->cond[i].type = T_U32;
     r->cancel.type = T_U32;
 }
 
@@ -417,9 +417,10 @@ static void ApplyRuleKey(Rule *r, const char *key, char *val)
     else if (!strcmp(key, "offsets")) r->offsetCount = ParseOffsets(val, r->offsets);
     else if (!strcmp(key, "type")) r->type = ParseType(val, r->type);
     else if (!strcmp(key, "if_track")) r->ifTrack = ParseInt(val) != 0;
-    else if (!strncmp(key, "if_", 3) || !strncmp(key, "if2_", 4)) {
-        Cond *c = &r->cond[key[2] == '2'];
-        const char *k = key + (key[2] == '2' ? 4 : 3);
+    else if (!strncmp(key, "if_", 3) || !strncmp(key, "if2_", 4) || !strncmp(key, "if3_", 4)) {
+        int n = key[2] == '2' ? 1 : key[2] == '3' ? 2 : 0;
+        Cond *c = &r->cond[n];
+        const char *k = key + (n ? 4 : 3);
         if (!strcmp(k, "address")) { c->address = (unsigned)strtoul(val, NULL, 0); c->has = 1; }
         else if (!strcmp(k, "offsets")) c->offsetCount = ParseOffsets(val, c->offsets);
         else if (!strcmp(k, "type")) c->type = ParseType(val, c->type);
@@ -762,13 +763,13 @@ static int CondEval(const Cond *r, unsigned *rawOut)
     return r->mask ? (raw & r->mask) != 0 : raw != 0;
 }
 
-/* Both conditions must hold; the first one that fails decides (its raw
+/* Every condition must hold; the first one that fails decides (its raw
  * value goes to rawOut, for the log). */
 static int Condition(const Rule *r, unsigned *rawOut)
 {
-    int c = CondEval(&r->cond[0], rawOut);
-    if (c != 1) return c;
-    return CondEval(&r->cond[1], rawOut);
+    int c = 1;
+    for (int i = 0; i < MAX_CONDS && c == 1; ++i) c = CondEval(&r->cond[i], rawOut);
+    return c;
 }
 
 static int ReadValue(const Rule *r, unsigned a, float *v)
@@ -794,7 +795,7 @@ static int ReadValue(const Rule *r, unsigned a, float *v)
 static void DumpRule(const Rule *r)
 {
     char line[200], num[24];
-    if (r->cond[0].has || r->cond[1].has) {
+    if (r->cond[0].has || r->cond[1].has || r->cond[2].has) {
         unsigned raw = 0;
         int c = Condition(r, &raw);
         if (c != 1) {
@@ -995,7 +996,7 @@ static void Tick(void)
                         LogF("[%s] %s: %s -> %s (delta %s, %d%%)", r->name,
                              r->trigger == TR_DECREASE ? "decrease" : r->trigger == TR_INCREASE ? "increase" : "change",
                              Num(n1, r->prev), Num(n2, v), Num(n3, d), (int)(r->active * 100));
-                        for (int c = 0; c < 2; ++c) {
+                        for (int c = 0; c < MAX_CONDS; ++c) {
                             const Cond *cd = &r->cond[c];
                             unsigned ca; float len;
                             if (cd->has && cd->hasMinus && cd->vector >= 2 && cd->vector <= 3 &&

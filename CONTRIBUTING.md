@@ -63,43 +63,81 @@ frames = 3                 ; how long a trigger rumbles
 settle_frames = 0          ; this rule's wait after the address appears
 ```
 
-Every key:
+Every key, by subject:
+
+**Where the value is**
 
 | Key | Meaning |
 | --- | --- |
 | `address`, `offsets` | Where the value is. With `offsets`, `address` holds a pointer; each offset but the last is another pointer step. |
 | `type` | Size and kind of the value. |
+
+**When it fires**
+
+| Key | Meaning |
+| --- | --- |
 | `trigger` | `decrease`/`increase`/`change` fire when the value moves by at least `min_delta` (and at most `max_delta`, if set). `nonzero`, `above`, `below` (with `threshold`) rumble for as long as they hold. |
+| `min_delta`, `max_delta` | Smallest and largest change that counts. |
+| `ignore_below` | Edge triggers: ignore changes that start below this value (e.g. a burning car losing health by itself). |
+| `ignore_above` | Plugin 1.6.0+. Edge triggers: ignore changes that start above this value (e.g. a wheel landing from the air, at 1.0). |
+| `ignore_new_below` | Plugin 1.6.0+. No rumble when the new value is below this, e.g. `1` so a weapon slot that empties does not rumble. |
+| `repeat_frames` | Plugin 1.6.0+. The rule only fires when its previous trigger was at most this many frames ago, so the first shot of a burst does not fire. GTA VCS uses it to add the weak motor from the SPAS-12's second shot in a row. |
+| `group` | Plugin 1.6.0+. A name shared by several rules: when two or more of them fire on the same frame, none rumbles. GTA VCS uses it so a weapons cheat, which fills every slot at once, does not rumble. |
+
+**Strength**
+
+| Key | Meaning |
+| --- | --- |
 | `motor` | `strong` = left/large motor, `weak` = right/small, `both`. |
 | `strength` | Fixed strength in %. |
 | `scale` | Instead of `strength`: % per unit of change (10 damage × `scale = 3` = 30%). |
 | `min_strength` | With `scale`: the weakest a trigger may rumble, in %, so small changes are still felt. |
 | `max_strength` | The strongest this rule may rumble, in %. In `[main]` it caps every rule. |
-| `ignore_below` | Edge triggers: ignore changes that start below this value (e.g. a burning car losing health by itself). |
-| `if_abs_below` | Plugin 1.6.0+. Like `if_abs_above`, but holds when the value (or vector length) is below. |
-| `if_minus_address`, `if_minus_offsets` | Plugin 1.6.0+. With `if_vector`: use the difference to this second vector, i.e. the distance between two points (e.g. explosion and player). |
-| `cancel_address`, `cancel_offsets`, `cancel_type` | Plugin 1.6.0+. With `delay_frames`: the pulse is cancelled if this value changes between the trigger and the pulse, e.g. health going up when entering an ambulance. |
-| `if_track` | Plugin 1.6.0+. `1` = keep following the value while the `if_` condition is off, so a change in the same frame the condition turns on still counts. |
-| `delay_frames` | Plugin 1.6.0+. Edge triggers: the pulse starts this many frames (1/60 s) after the trigger, e.g. a grenade that explodes 2 s after it is thrown. |
-| `ignore_above` | Plugin 1.6.0+. Edge triggers: ignore changes that start above this value (e.g. a wheel landing from the air, at 1.0). |
-| `min_delta`, `max_delta` | Smallest and largest change that counts. |
+
+**Duration and waiting**
+
+| Key | Meaning |
+| --- | --- |
 | `frames` | Duration of an edge trigger, in frames (60 = 1 s). |
+| `delay_frames` | Plugin 1.6.0+. Edge triggers: the pulse starts this many frames (1/60 s) after the trigger, e.g. a grenade that explodes 2 s after it is thrown. |
+| `cancel_address`, `cancel_offsets`, `cancel_type` | Plugin 1.6.0+. With `delay_frames`: the pulse is cancelled if this value changes between the trigger and the pulse, e.g. health going up when entering an ambulance. |
 | `settle_frames` | After the address appears or changes (boot, loading a save, a new vehicle), watch for this long before reacting. Values going the "wrong" way (up, for a `decrease` rule) restart the wait. Default: `[main]`'s. |
+
+**Conditions (the rule only runs while...)**
+
+| Key | Meaning |
+| --- | --- |
 | `if_address`, `if_offsets`, `if_type`, `if_mask` | Optional condition: the rule only runs while this value is nonzero (or `value & if_mask` is nonzero). GTA VCS uses it for "the player is in a vehicle". |
 | `if_value` | Plugin 1.6.0+. With the condition above: the rule only runs while the value (after `if_mask`, if set) is one of these, e.g. `33, 32`, or is none of them with `!`, e.g. `!30, 31`. GTA VCS uses it to tell the heavy weapons apart. |
 | `if_abs_above` | Plugin 1.6.0+. With the condition above: the rule only runs while the absolute value (read as `if_type`) is above this, e.g. a wheel turning in either direction. |
+| `if_abs_below` | Plugin 1.6.0+. Like `if_abs_above`, but holds when the value (or vector length) is below. |
 | `if_vector` | Plugin 1.6.0+. `2` or `3`: with `if_abs_above`, compares the length of 2 or 3 floats in a row at the condition address, e.g. a speed vector. |
+| `if_minus_address`, `if_minus_offsets` | Plugin 1.6.0+. With `if_vector`: use the difference to this second vector, i.e. the distance between two points (e.g. explosion and player). |
+| `if_track` | Plugin 1.6.0+. `1` = keep following the value while the `if_` condition is off, so a change in the same frame the condition turns on still counts. |
 | `if2_address`, `if2_offsets`, `if2_type`, `if2_mask`, `if2_value`, `if2_abs_above`, `if2_vector` | Plugin 1.6.0+. A second condition, same keys as `if_*`. The rule runs only while both hold (e.g. car moving and not a bike). |
-| `ignore_new_below` | Plugin 1.6.0+. No rumble when the new value is below this, e.g. `1` so a weapon slot that empties does not rumble. |
-| `group` | Plugin 1.6.0+. A name shared by several rules: when two or more of them fire on the same frame, none rumbles. GTA VCS uses it so a weapons cheat, which fills every slot at once, does not rumble. |
-| `repeat_frames` | Plugin 1.6.0+. The rule only fires when its previous trigger was at most this many frames ago, so the first shot of a burst does not fire. GTA VCS uses it to add the weak motor from the SPAS-12's second shot in a row. |
+| `if3_address`, `if3_offsets`, ... | Plugin 1.6.3+. A third condition, same keys as `if2_*`. The rule runs only while all of them hold. |
+
+**Other**
+
+| Key | Meaning |
+| --- | --- |
 | `enabled` | `0` turns the rule off. |
 | `version` | Plugin 1.5.0+. Only for these disc versions (`DISC_VERSION` in `PARAM.SFO`, shown in the log): `3.00`, `1.05, 2.00`, or `!3.00` for every version but 3.00. Also works in `[patch]`. |
 
 `[main]` keys are explained in `TEMPLATE.ini`.
 
+**Limits** (plugin 1.6.3): 160 rules and 96 KB per file, 3 conditions per
+rule, 8 values in an `if_value` list, 8 patches. Rules past the limit are
+ignored, and the log says so; a file over 96 KB is cut. Plugin 1.6.0 stops at
+64 rules and 64 KB. A rule for another disc version (`version`) also counts.
+
 Strengths go from 0 to 100%: 100% in a rules file is 50% of the controller
 motor's full strength.
+
+### Different discs with the same ID
+
+When two disc versions share an ID but not their addresses, keep a copy of each
+rule per version, marked with `version`.
 
 ### Patches: when the game keeps no pointer you can use
 
@@ -118,11 +156,11 @@ write = 0x08953AE8 0x0A200805   ; ...and the jump into it
 
 The writes happen once, after the plugin starts, and only if every `check`
 matches; otherwise the log says the patch was not applied (usually a
-different version of the game). When two disc versions share an ID but not
-their addresses, keep a copy of each rule per version, marked with `version`. Words that are also checked are written last,
-so a hook goes live only once its code is complete. Patches need MIPS
-assembly; copy them from tested CWCheat codes whenever you can, and say so in
-the file.
+different version of the game). Words that are also checked are written last, so a hook goes live
+only once its code is complete.
+
+Patches need MIPS assembly; copy them from tested CWCheat codes whenever you
+can.
 
 ## 3. Test
 
@@ -162,9 +200,8 @@ reads the logs, and you test in the game and say what feels right or wrong.
 > with the PPSSPP Rumble Plugin. Attached are the plugin's CONTRIBUTING.md,
 > TEMPLATE.ini, an example rules file and the game's CWCheat codes. Write a
 > `<GAMEID>.ini` with `log = 2`, starting with: damage to the player and
-> gunfire. Explain every address you use and where it came from. Do not
-> guess addresses: if one is not in the codes, tell me how to find it with
-> `log` and `dump`.
+> gunfire. Do not guess addresses: if one is not in the codes, tell me how to
+> find it with `log` and `dump`.
 
 **Then work in rounds:**
 
@@ -197,12 +234,13 @@ reads the logs, and you test in the game and say what feels right or wrong.
 E-mail your `<GAMEID>.ini` to **misaelvieira93@vivaldi.net**, with the subject
 `Rumble rules - <game name> (<GAMEID>)`. Tell:
 
-- what rumbles (damage, gunfire, crashes...).
+- the game name, region and disc version (`rumble.log` shows it);
+- what rumbles (damage, gunfire, crashes...);
+- what you tested in the game and what you did not.
 
 Rules files are published at
 [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin),
 not in this repository: please do not open pull requests with game rules.
-Please only send rules you tested in the game, or say they are untested.
 
 # Contributing code
 

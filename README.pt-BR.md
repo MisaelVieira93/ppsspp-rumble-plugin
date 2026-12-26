@@ -29,24 +29,51 @@ Sem um arquivo de regras para o jogo, o plugin não faz nada.
 As regras de todos estes jogos vêm num zip só em
 **[archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin)**.
 
-| Jogo | ID | Vibra com | Situação |
+| Jogo | ID | Disco | Situação |
 | --- | --- | --- | --- |
-| GTA: Vice City Stories (Europa) | ULES-00502 | dano, tiros, batidas no carro, meio-fio e grama (carro e moto), granadas, explosões de míssil e de carro, estrelas de suborno, dinheiro, vida, colete e armas ganhos | testado |
-| GTA: Vice City Stories (EUA) | ULUS-10160 | dano, tiros, dinheiro, vida, colete e armas ganhos | não testado |
-| GTA: Liberty City Stories (Europa) | ULES-00151 | dano, tiros, dinheiro ganho, batidas no carro (disco 3.00) | testado (disco 3.00) |
-| GTA: Liberty City Stories (EUA) | ULUS-10041 | dano, tiros, dinheiro ganho | não testado |
+| GTA: Vice City Stories (Europa) | ULES-00502 | — | **testado** |
+| GTA: Vice City Stories (EUA) | ULUS-10160 | 1.03 (o 1.01 não é suportado) | não testado no jogo |
+| GTA: Liberty City Stories (Europa) | ULES-00151 | 3.00 (Platinum) | **testado** |
+| GTA: Liberty City Stories (Europa) | ULES-00151 | 2.00 | não testado no jogo |
+| GTA: Liberty City Stories (EUA) | ULUS-10041 | 3.00 e 4.00 | não testado no jogo |
+| GTA: Liberty City Stories (EUA) | ULUS-10041 | mais antigos | não testado no jogo |
 
 "Testado" quer dizer que as regras foram jogadas e conferidas no jogo de
-verdade.
+verdade. As outras versões só foram conferidas numa simulação no PC. O ID do
+jogo e a versão do disco aparecem nas primeiras linhas do log
+(`PSP/PLUGINS/rumble/rumble.log`).
+
+### O que vibra em cada versão
+
+VCS = Vice City Stories, LCS = Liberty City Stories.
+
+| Vibra com | VCS Europa | VCS EUA | LCS 3.00 / 4.00 | LCS outros discos |
+| --- | :---: | :---: | :---: | :---: |
+| Dano no jogador (vida e colete) | ✅ | ✅ | ✅ | ✅ |
+| Tiros, por arma | ✅ | ✅ | ✅ | ✅ |
+| Dinheiro, vida, colete e armas ganhos | ✅ | ✅ | ✅ | ✅ |
+| Batidas do veículo | ✅ | ✅ | ✅ | ✅ ¹ |
+| Meio-fio (carro e moto) | ✅ | ✅ | ✅ | ✅ ¹ |
+| Grama e outros chãos, de moto | ✅ | ✅ | ✅ | ✅ ¹ |
+| Grama e outros chãos, de carro | ✅ | ✅ | ✅ | — |
+| Ondulações da rua e saltos de carro | — | — | ✅ | ✅ ¹ |
+| Atropelamento | ✅ | ✅ | ✅ | — |
+| Granada comum | ✅ | ✅ | ✅ | ✅ ¹ |
+| Granada remota e explosão de míssil | ✅ | ✅ | ✅ | — |
+| Explosão de carro | ✅ | — | ✅ | — |
+| Estrela de suborno | ✅ | ✅ | ✅ | ✅ ¹ ² |
+
+¹ Menos no disco americano 1.02.<br>
+² A última estrela de procurado só vibra quando o jogador está a pé.
 
 ## Requisitos
 
 - **RetroArch** (qualquer sistema) com o **core PPSSPP** de dezembro de 2026
   ou mais novo. Atualize o core em *Atualizador Online → Atualizar núcleos*.
   Um core com suporte a vibração tem a opção *Cheats Refresh Interval*.
-- **Plugin 1.6.0 ou mais novo.** As regras atuais usam recursos que
-  entraram na 1.5.0 (versão do disco, para o Liberty City Stories) e na 1.6.0
-  (diferenciar as armas pesadas, para o Vice City Stories).
+- **Plugin 1.6.3 ou mais novo.** As regras atuais usam uma terceira condição
+  por regra (`if3_*`), e os arquivos do Liberty City Stories têm mais regras do
+  que as versões antigas aceitam. Um arquivo pode ter até 160 regras e 96 KB.
 - Um controle com vibração, com a vibração ligada no RetroArch.
 
 O programa PPSSPP próprio não é suportado: no Linux, no macOS e no Android ele
@@ -74,8 +101,25 @@ controles estilo Xbox (XInput), mas isso nunca foi testado.
    plugin escreve a linha de vibração em `PSP/Cheats/<ID>.ini`, e o PPSSPP só
    lê esse arquivo quando um jogo começa.
 
-Depois de cada atualização do plugin, repita essa reinicialização: a linha
-muda a cada versão, e o plugin a atualiza sozinho.
+## Atualização
+
+- **Plugin:** copie a pasta `PSP` do zip novo por cima da antiga. Depois abra o
+  jogo, feche e abra de novo: a linha de vibração muda a cada versão, e o
+  plugin a atualiza sozinho.
+- **Regras:** copie a pasta `PSP` do zip de regras novo por cima da antiga. Os
+  arquivos são substituídos, então guarde uma cópia se você mudou algum.
+
+## Ajustando a vibração
+
+Abra o arquivo de regras do jogo (`PSP/PLUGINS/rumble/rules/<ID>.ini`) num
+editor de texto. Ele é relido a cada segundo, então dá para ajustar com o jogo
+aberto.
+
+- **Tudo mais fraco:** diminua `strength` no `[main]` (100 é o padrão e o
+  máximo).
+- **Só uma vibração:** procure o `[rule]` dela pelo nome e mude `strength`
+  (força) ou `frames` (duração; 60 = 1 segundo).
+- **Desligar uma vibração:** acrescente `enabled = 0` no `[rule]` dela.
 
 ## Problemas comuns
 
@@ -89,6 +133,8 @@ muda a cada versão, e o plugin a atualiza sozinho.
   de `Vibracao (plugin rumble)`, remova cheats aplicados pelo menu de cheats do
   RetroArch e reinicie o jogo. Não coloque a linha de vibração pelo menu do
   RetroArch: ela fica com um endereço antigo.
+- **Parou de funcionar no Vice City Stories:** não use junto os cheats
+  "Current Car" do CWCheat. Eles mudam a mesma parte do jogo que as regras.
 - **Algo não vibra:** coloque `log = 3` no arquivo de regras e veja o
   `PSP/PLUGINS/rumble/rumble.log`. As primeiras linhas mostram o ID do jogo e
   a versão do disco; depois vêm cada ponteiro que as regras seguem e o que

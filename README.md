@@ -29,23 +29,50 @@ Without a rules file for the game, the plugin does nothing.
 The rules for all these games come in a single zip at
 **[archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin)**.
 
-| Game | ID | Vibrates on | Status |
+| Game | ID | Disc | Status |
 | --- | --- | --- | --- |
-| GTA: Vice City Stories (Europe) | ULES-00502 | damage, gunfire, car crashes, curbs and grass (car and bike), grenades, rocket and car explosions, bribe stars, money, health, armor and weapons picked up | tested |
-| GTA: Vice City Stories (USA) | ULUS-10160 | damage, gunfire, money, health, armor and weapons picked up | untested |
-| GTA: Liberty City Stories (Europe) | ULES-00151 | damage, gunfire, money gained, car crashes (disc 3.00) | tested (disc 3.00) |
-| GTA: Liberty City Stories (USA) | ULUS-10041 | damage, gunfire, money gained | untested |
+| GTA: Vice City Stories (Europe) | ULES-00502 | — | **tested** |
+| GTA: Vice City Stories (USA) | ULUS-10160 | 1.03 (1.01 is not supported) | not tested in the game |
+| GTA: Liberty City Stories (Europe) | ULES-00151 | 3.00 (Platinum) | **tested** |
+| GTA: Liberty City Stories (Europe) | ULES-00151 | 2.00 | not tested in the game |
+| GTA: Liberty City Stories (USA) | ULUS-10041 | 3.00 and 4.00 | not tested in the game |
+| GTA: Liberty City Stories (USA) | ULUS-10041 | older | not tested in the game |
 
-"Tested" means the rules were played and checked in the real game.
+"Tested" means the rules were played and checked in the real game. The other
+versions were only checked in a simulation on a PC. The game ID and disc
+version are in the first lines of the log (`PSP/PLUGINS/rumble/rumble.log`).
+
+### What rumbles in each version
+
+VCS = Vice City Stories, LCS = Liberty City Stories.
+
+| Rumbles with | VCS Europe | VCS USA | LCS 3.00 / 4.00 | LCS other discs |
+| --- | :---: | :---: | :---: | :---: |
+| Damage to the player (health and armor) | ✅ | ✅ | ✅ | ✅ |
+| Gunfire, per weapon | ✅ | ✅ | ✅ | ✅ |
+| Money, health, armor and weapons picked up | ✅ | ✅ | ✅ | ✅ |
+| Vehicle crashes | ✅ | ✅ | ✅ | ✅ ¹ |
+| Curbs (car and bike) | ✅ | ✅ | ✅ | ✅ ¹ |
+| Grass and other rough ground, by bike | ✅ | ✅ | ✅ | ✅ ¹ |
+| Grass and other rough ground, by car | ✅ | ✅ | ✅ | — |
+| Road bumps and jumps by car | — | — | ✅ | ✅ ¹ |
+| Running people over | ✅ | ✅ | ✅ | — |
+| Regular grenades | ✅ | ✅ | ✅ | ✅ ¹ |
+| Remote grenades and rocket explosions | ✅ | ✅ | ✅ | — |
+| Car explosions | ✅ | — | ✅ | — |
+| Bribe stars | ✅ | ✅ | ✅ | ✅ ¹ ² |
+
+¹ Except on the US disc 1.02.<br>
+² The last wanted star only rumbles while the player is on foot.
 
 ## Requirements
 
 - **RetroArch** (any OS) with the **PPSSPP core**, from December 2026 or
   later. Update the core with *Online Updater → Update Cores*. A core with
   rumble support has the option *Cheats Refresh Interval*.
-- **Plugin 1.6.0 or newer.** The current rules use features added in 1.5.0
-  (disc version, for Liberty City Stories) and 1.6.0 (telling the heavy
-  weapons apart, for Vice City Stories).
+- **Plugin 1.6.3 or newer.** The current rules use a third condition per rule
+  (`if3_*`), and the Liberty City Stories files have more rules than older
+  versions accept. A rules file can have up to 160 rules and 96 KB.
 - A controller with vibration, with vibration on in RetroArch.
 
 The standalone PPSSPP program is not supported: on Linux, macOS and Android it
@@ -73,8 +100,26 @@ Xbox-style (XInput) controllers, but this was never tested.
    boot the plugin writes its vibration line into `PSP/Cheats/<GAMEID>.ini`,
    and PPSSPP reads that file only when a game starts.
 
-After every plugin update, do this restart again: the line changes with each
-build, and the plugin updates it by itself.
+## Updating
+
+- **Plugin:** copy the `PSP` folder of the new zip over the old one. Then start
+  the game, close it and start it again: the vibration line changes with each
+  version, and the plugin updates it by itself.
+- **Rules:** copy the `PSP` folder of the new rules zip over the old one. The
+  files are replaced, so keep a copy if you changed any of them.
+
+## Adjusting the vibration
+
+Open the game's rules file (`PSP/PLUGINS/rumble/rules/<GAMEID>.ini`) in a text
+editor. It is re-read every second, so you can adjust it while the game runs.
+
+- **Everything weaker:** lower `strength` under `[main]` (100 is the default
+  and the maximum).
+- **A single vibration:** find its `[rule]` by name and change `strength` or
+  `frames` (how long it lasts; 60 = 1 second).
+- **Turn one vibration off:** add `enabled = 0` to its `[rule]`.
+
+The rule names and comments are in Portuguese.
 
 ## Troubleshooting
 
@@ -88,6 +133,8 @@ build, and the plugin updates it by itself.
   `Vibracao (plugin rumble)`, remove cheats applied through RetroArch's cheat
   menu, and restart the game. Do not add the vibration line through
   RetroArch's cheat menu: it keeps an old address.
+- **Stopped working in Vice City Stories:** do not use CWCheat's "Current Car"
+  codes at the same time. They change the same part of the game as the rules.
 - **Something does not vibrate:** set `log = 3` in the rules file and look at
   `PSP/PLUGINS/rumble/rumble.log`. Its first lines show the game ID and disc
   version, then every pointer the rules follow and what they read.
