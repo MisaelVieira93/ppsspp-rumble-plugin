@@ -57,7 +57,7 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 | Curbs (car and bike) | ✅ | ✅ | ✅ | ✅ ¹ |
 | Grass and other rough ground, by bike | ✅ | ✅ | ✅ | ✅ ¹ |
 | Grass and other rough ground, by car | ✅ | ✅ | ✅ | — |
-| Road bumps and jumps by car | — | — | ✅ | ✅ ¹ |
+| Moving train near the player | — | — | ✅ | ✅ ³ |
 | Running people over | ✅ | ✅ | ✅ | — |
 | Regular grenades | ✅ | ✅ | ✅ | ✅ ¹ |
 | Remote grenades and rocket explosions | ✅ | ✅ | ✅ | — |
@@ -65,7 +65,8 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 | Bribe stars | ✅ | ✅ | ✅ | ✅ ¹ ² |
 
 ¹ Except on the US disc 1.02.<br>
-² The last wanted star only rumbles while the player is on foot.
+² The last wanted star only rumbles while the player is on foot.<br>
+³ Except on the US discs 1.02 and 1.04.
 
 ## Requirements
 
