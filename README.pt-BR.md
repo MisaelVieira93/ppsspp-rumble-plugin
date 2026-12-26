@@ -2,10 +2,14 @@
 
 *[Read in English](README.md)*
 
-Vibração no controle para jogos de PSP jogados no RetroArch com o core PPSSPP.
+Vibração no controle para jogos de PSP jogados no RetroArch (core PPSSPP) ou no
+programa PPSSPP próprio no Linux.
 
-> **Precisa do RetroArch com o core PPSSPP.** O programa PPSSPP próprio não é
-> suportado (veja [Requisitos](#requisitos)).
+> **Funciona no RetroArch com o core PPSSPP e no PPSSPP próprio para Linux**, a
+> partir da versão que inclui o
+> [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). O macOS usa o
+> mesmo código e também deve funcionar, mas não foi testado. Veja
+> [Requisitos](#requisitos).
 
 ## O que ele faz
 
@@ -18,7 +22,7 @@ O projeto tem três partes:
 
 | Parte | O que é | Onde conseguir |
 | --- | --- | --- |
-| **Core PPSSPP** | Repassa a vibração para o controle. O suporte a vibração entrou no core oficial em dezembro de 2026. | *Atualizador Online* do RetroArch |
+| **PPSSPP** (core do RetroArch ou programa próprio) | Repassa a vibração para o controle. | *Atualizador Online* do RetroArch ou [ppsspp.org](https://www.ppsspp.org) |
 | **Plugin** (`rumble.prx`) | Lê a memória do jogo e decide quando vibrar. O mesmo arquivo serve para todos os jogos. | [Releases](../../releases) nesta página |
 | **Arquivos de regras** (`<ID>.ini`) | Um pequeno arquivo de texto por jogo: quais valores acompanhar e a força de cada vibração. Todos os jogos suportados vêm juntos num zip só. | [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin) |
 
@@ -68,19 +72,28 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 
 ## Requisitos
 
-- **RetroArch** (qualquer sistema) com o **core PPSSPP** de dezembro de 2026
-  ou mais novo. Atualize o core em *Atualizador Online → Atualizar núcleos*.
-  Um core com suporte a vibração tem a opção *Cheats Refresh Interval*.
+- Um destes emuladores:
+  - **RetroArch** (qualquer sistema) com o **core PPSSPP** de dezembro de 2026
+    ou mais novo. Atualize o core em *Atualizador Online → Atualizar núcleos*.
+    Um core com suporte a vibração tem a opção *Cheats Refresh Interval*.
+  - **PPSSPP próprio**, dependendo do sistema (veja a tabela abaixo).
 - **Plugin 1.6.3 ou mais novo.** As regras atuais usam uma terceira condição
   por regra (`if3_*`), e os arquivos do Liberty City Stories têm mais regras do
   que as versões antigas aceitam. Um arquivo pode ter até 160 regras e 96 KB.
-- Um controle com vibração, com a vibração ligada no RetroArch.
+- Um controle com vibração. No RetroArch, a vibração precisa estar ligada.
 
-O programa PPSSPP próprio não é suportado: no Linux, no macOS e no Android ele
-nunca repassa a vibração para o controle. No Windows pode funcionar com
-controles estilo Xbox (XInput), mas isso nunca foi testado.
+### PPSSPP próprio
+
+| Sistema | Vibração |
+| --- | --- |
+| Linux | **Testado** com DualSense e 8BitDo Ultimate 2C Wired. Precisa de uma versão que inclua o [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). |
+| macOS | Deve funcionar a partir da mesma versão, mas não foi testado. |
+| Windows | Pode funcionar com controles estilo Xbox (XInput), mas não foi testado. |
+| Android | Não suportado. |
 
 ## Instalação
+
+### RetroArch
 
 1. Baixe o zip do plugin em [Releases](../../releases) e o zip de regras
    (todos os jogos suportados) no
@@ -100,6 +113,17 @@ controles estilo Xbox (XInput), mas isso nunca foi testado.
 5. Abra o jogo **uma vez e feche**, depois abra de novo. Na primeira vez o
    plugin escreve a linha de vibração em `PSP/Cheats/<ID>.ini`, e o PPSSPP só
    lê esse arquivo quando um jogo começa.
+
+### PPSSPP próprio
+
+1. Baixe os mesmos dois zips.
+2. Copie a pasta `PSP` de cada zip para a pasta do Memory Stick do PPSSPP,
+   juntando com a que já existe. No Linux, normalmente é `~/.config/ppsspp/`.
+3. Em *Configurações → Sistema*, ligue **Ativar trapaças** e confira se **Ativar
+   plugins** está ligado.
+4. Abra o jogo, vá ao menu de pausa, entre em **Trapaças** e coloque **Intervalo
+   da atualização** em 16 ms. No padrão, 77 ms, a vibração sai falhada.
+5. Feche o jogo e abra de novo.
 
 ## Atualização
 

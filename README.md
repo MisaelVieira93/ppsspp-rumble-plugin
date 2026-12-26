@@ -2,10 +2,14 @@
 
 *[Leia em português](README.pt-BR.md)*
 
-Controller vibration for PSP games played in RetroArch with the PPSSPP core.
+Controller vibration for PSP games played in RetroArch (PPSSPP core) or in the
+standalone PPSSPP program on Linux.
 
-> **Requires RetroArch with the PPSSPP core.** The standalone PPSSPP program
-> is not supported (see [Requirements](#requirements)).
+> **Works in RetroArch with the PPSSPP core, and in standalone PPSSPP on
+> Linux** from the version that includes
+> [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). macOS uses the
+> same code and should work too, but was not tested. See
+> [Requirements](#requirements).
 
 ## What it does
 
@@ -18,7 +22,7 @@ The project has three parts:
 
 | Part | What it is | Where to get it |
 | --- | --- | --- |
-| **PPSSPP core** | Passes the vibration on to the controller. Rumble support was added to the official core in December 2026. | RetroArch's *Online Updater* |
+| **PPSSPP** (RetroArch core or standalone) | Passes the vibration on to the controller. | RetroArch's *Online Updater* or [ppsspp.org](https://www.ppsspp.org) |
 | **Plugin** (`rumble.prx`) | Reads the game's memory and decides when to vibrate. The same file works for every game. | [Releases](../../releases) on this page |
 | **Rules files** (`<GAMEID>.ini`) | One small text file per game: which values to watch and how strong each vibration is. All supported games come together in one zip. | [archive.org/details/ppsspp_rumble_plugin](https://archive.org/details/ppsspp_rumble_plugin) |
 
@@ -67,19 +71,28 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 
 ## Requirements
 
-- **RetroArch** (any OS) with the **PPSSPP core**, from December 2026 or
-  later. Update the core with *Online Updater → Update Cores*. A core with
-  rumble support has the option *Cheats Refresh Interval*.
+- One of these emulators:
+  - **RetroArch** (any OS) with the **PPSSPP core**, from December 2026 or
+    later. Update the core with *Online Updater → Update Cores*. A core with
+    rumble support has the option *Cheats Refresh Interval*.
+  - **Standalone PPSSPP**, depending on the system (see the table below).
 - **Plugin 1.6.3 or newer.** The current rules use a third condition per rule
   (`if3_*`), and the Liberty City Stories files have more rules than older
   versions accept. A rules file can have up to 160 rules and 96 KB.
-- A controller with vibration, with vibration on in RetroArch.
+- A controller with vibration. In RetroArch, vibration must be on.
 
-The standalone PPSSPP program is not supported: on Linux, macOS and Android it
-never passes vibration on to the controller. On Windows it may work with
-Xbox-style (XInput) controllers, but this was never tested.
+### Standalone PPSSPP
+
+| System | Vibration |
+| --- | --- |
+| Linux | **Tested** with a DualSense and an 8BitDo Ultimate 2C Wired. Needs a version that includes [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). |
+| macOS | Should work from the same version on, but was not tested. |
+| Windows | May work with Xbox-style (XInput) controllers, but was not tested. |
+| Android | Not supported. |
 
 ## Installation
+
+### RetroArch
 
 1. Download the plugin zip from [Releases](../../releases) and the rules zip
    (all supported games) from
@@ -99,6 +112,17 @@ Xbox-style (XInput) controllers, but this was never tested.
 5. Start the game **once and close it**, then start it again. On the first
    boot the plugin writes its vibration line into `PSP/Cheats/<GAMEID>.ini`,
    and PPSSPP reads that file only when a game starts.
+
+### Standalone PPSSPP
+
+1. Download the same two zips as above.
+2. Copy the `PSP` folder of each zip into PPSSPP's memory stick folder, merging
+   it with the existing one. On Linux it is usually `~/.config/ppsspp/`.
+3. In *Settings → System*, turn **Enable cheats** on and check that **Enable
+   plugins** is on.
+4. Start the game, open the pause menu, go to **Cheats** and set **Refresh
+   interval** to 16 ms. With the default, 77 ms, the vibration is choppy.
+5. Close the game and start it again.
 
 ## Updating
 
@@ -126,8 +150,8 @@ The rule names and comments are in Portuguese.
 - **No vibration at all:** set `test = 1` under `[main]` in the game's rules
   file (`PSP/PLUGINS/rumble/rules/<GAMEID>.ini`; it is re-read every second),
   or use the test file in `PSP/PLUGINS/rumble/teste/`. The controller should
-  rumble every 3 seconds. If it does not, the problem is in the cheat, core or
-  controller setup, not in the rules.
+  rumble every 3 seconds. If it does not, the problem is in the cheat, emulator
+  or controller setup, not in the rules.
 - **Rumbles nonstop:** an old vibration line is active. Remove the `_L
   0xA1000000 ...` lines from `PSP/Cheats/<GAMEID>.ini` that are not under
   `Vibracao (plugin rumble)`, remove cheats applied through RetroArch's cheat

@@ -11,8 +11,9 @@ todos em:
 Nao e preciso programar nem compilar nada: so editar um arquivo de texto.
 
 O plugin funciona com o RetroArch e o core PPSSPP (versao com suporte a
-vibracao, de dezembro de 2026 em diante). O programa PPSSPP proprio nao e
-suportado; ele so e util aqui para procurar enderecos na memoria (secao 3).
+vibracao, de dezembro de 2026 em diante) e com o programa PPSSPP proprio no
+Linux (versao que inclui o pull request 23637). O programa proprio tambem e
+util para procurar enderecos na memoria (secao 3).
 
 
 1. ANTES DE COMECAR
@@ -20,8 +21,10 @@ suportado; ele so e util aqui para procurar enderecos na memoria (secao 3).
 
 Instale o plugin: copie a pasta PSP deste zip para a pasta "saves" do
 RetroArch, ligue "Internal Cheats Support" e coloque "Cheats Refresh
-Interval" em 16 ms nas opcoes do core PPSSPP. Confirme que a vibracao funciona com
-o arquivo de teste: copie PSP/PLUGINS/rumble/teste/default.ini para a pasta
+Interval" em 16 ms nas opcoes do core PPSSPP. No PPSSPP proprio, siga a
+instalacao da pagina do GitHub. Confirme que a vibracao funciona com
+o arquivo de teste: copie
+PSP/PLUGINS/rumble/teste/default.ini para a pasta
 PSP/PLUGINS/rumble/rules/, abra um jogo duas vezes e veja se o controle vibra
 a cada 3 segundos. Depois apague esse arquivo da pasta rules.
 
