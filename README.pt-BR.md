@@ -5,11 +5,9 @@
 Vibração no controle para jogos de PSP jogados no RetroArch (core PPSSPP) ou no
 programa PPSSPP próprio no Linux.
 
-> **Funciona no RetroArch com o core PPSSPP e no PPSSPP próprio para Linux**, a
-> partir da versão que inclui o
-> [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). O macOS usa o
-> mesmo código e também deve funcionar, mas não foi testado. Veja
-> [Requisitos](#requisitos).
+> **Funciona no RetroArch com o core PPSSPP e no PPSSPP próprio para Linux**,
+> a partir da versão 2.0.3. O macOS usa o mesmo código e também deve funcionar,
+> mas não foi testado. Veja [Requisitos](#requisitos).
 
 ## O que ele faz
 
@@ -86,7 +84,7 @@ VCS = Vice City Stories, LCS = Liberty City Stories.
 
 | Sistema | Vibração |
 | --- | --- |
-| Linux | **Testado** com DualSense e 8BitDo Ultimate 2C Wired. Precisa de uma versão que inclua o [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). |
+| Linux | **Testado** com DualSense e 8BitDo Ultimate 2C Wired. Precisa do PPSSPP 2.0.3 ou mais novo, que inclui o [pull request 23637](https://github.com/hrydgard/ppsspp/pull/23637). Até a 2.0.3 sair, use as [versões de desenvolvimento](https://www.ppsspp.org/devbuilds/). |
 | macOS | Deve funcionar a partir da mesma versão, mas não foi testado. |
 | Windows | Pode funcionar com controles estilo Xbox (XInput), mas não foi testado. |
 | Android | Não suportado. |
