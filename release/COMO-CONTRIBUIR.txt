@@ -12,8 +12,8 @@ Nao e preciso programar nem compilar nada: so editar um arquivo de texto.
 
 O plugin funciona com o RetroArch e o core PPSSPP (versao com suporte a
 vibracao, de dezembro de 2026 em diante) e com o programa PPSSPP proprio no
-Linux (versao que inclui o pull request 23637). O programa proprio tambem e
-util para procurar enderecos na memoria (secao 3).
+Linux (versao 2.0.3 ou mais nova) e no Windows (controles estilo Xbox). O
+programa proprio tambem e util para procurar enderecos na memoria (secao 3).
 
 
 1. ANTES DE COMECAR
@@ -83,7 +83,7 @@ Cada [rule] e uma situacao que vibra. Exemplo:
   address = 0x08BC8530   ; endereco fixo, ou o comeco de uma cadeia de ponteiros
   offsets = 0x5D4        ; opcional; varios = varios passos de ponteiro
   type = s32             ; u8 s8 u16 s16 u32 s32 float
-  trigger = decrease     ; decrease increase change nonzero above below
+  trigger = decrease     ; decrease increase change nonzero above below level
   motor = weak           ; strong (grande) weak (pequeno) both (os dois)
   strength = 80          ; forca em %
   max_delta = 1          ; ignora saltos maiores (recarga, carregamento)
@@ -99,6 +99,9 @@ Todas as chaves:
                      pelo menos min_delta (e no maximo max_delta).
                      nonzero, above, below (com threshold): vibra enquanto
                      valer.
+                     level (plugin 1.6.4 ou mais novo): o proprio valor e a
+                     forca (valor absoluto x scale), enquanto ele continuar
+                     mudando; veja "Valor como forca" abaixo.
   motor              strong, weak ou both.
   strength           Forca fixa, em %.
   scale              No lugar de strength: % por unidade de mudanca
@@ -126,7 +129,8 @@ Todas as chaves:
                      acima deste valor (ex.: roda voltando do ar, em 1,0).
   min_delta,         Menor e maior mudanca que contam.
   max_delta
-  frames             Duracao da vibracao, em quadros.
+  frames             Duracao da vibracao, em quadros. Com level: quanto ela
+                     continua quando o valor para de mudar.
   settle_frames      Quando o endereco aparece ou muda (inicio, carregar
                      save, veiculo novo), so observa por esse tempo antes
                      de reagir. Padrao: o valor do [main].
@@ -160,11 +164,30 @@ Todas as chaves:
 As forcas vao de 0 a 100%: 100% num arquivo de regras equivale a 50% da forca
 maxima do motor do controle.
 
-Limites (plugin 1.6.3): 160 regras e 96 KB por arquivo, 3 condicoes por
-regra, 8 valores numa lista do if_value, 8 patches. As regras acima do
-limite sao ignoradas, e o log avisa; um arquivo com mais de 96 KB e cortado.
-O plugin 1.6.0 para em 64 regras e 64 KB. Uma regra de outra versao do disco
-(version) tambem conta.
+Limites (plugin 1.6.4): 160 regras e 96 KB por arquivo, 3 condicoes por
+regra, 8 valores numa lista do if_value, 8 patches, cada um com ate 16 linhas
+check e 400 linhas write (16 antes do 1.6.4). As regras acima do limite sao
+ignoradas, e o log avisa; um arquivo com mais de 96 KB e cortado. As linhas
+check e write a mais sao ignoradas SEM aviso: divida um patch maior em varios
+blocos. O plugin 1.6.0 para em 64 regras e 64 KB. Uma regra de outra versao do
+disco (version) tambem conta.
+
+Valor como forca (plugin 1.6.4 ou mais novo): os outros gatilhos reagem a uma
+mudanca; trigger = level segue um valor que ja e uma forca, como o que um
+[patch] calcula a cada quadro:
+
+  [rule]
+  name = jogo
+  address = 0x08803000   ; onde fica a forca
+  type = float
+  trigger = level
+  scale = 100            ; 1,0 na memoria = 100%
+  motor = strong
+  frames = 6             ; para 6 quadros depois da ultima mudanca
+  settle_frames = 0
+
+O sinal e ignorado. Se a forca pode ficar igual por mais tempo que "frames",
+faca o patch trocar o sinal a cada quadro.
 
 As chaves do [main] estao explicadas no proprio TEMPLATE.ini.
 
@@ -176,6 +199,14 @@ codigo do jogo, como fazem os codigos "enable" do CWCheat. Todas as linhas
 copie de codigos CWCheat testados sempre que puder. Veja o arquivo de regras
 do GTA VCS (Europa) como exemplo.
 
+Alguns jogos de PSP que tambem sairam para consoles ainda fazem os chamados de
+vibracao, mas as funcoes que os atenderiam estao vazias. Um [patch] pode
+preenche-las e gravar a forca pedida num endereco fixo, e uma unica regra com
+level faz a vibracao. As regras dos GTA funcionam assim (veja o
+ULES00502.ini). Quando o jogo nao faz esses chamados, um patch pode calcular a
+vibracao a partir de outra coisa: as regras do God of War usam o tremor da
+camera e os golpes do jogo.
+
 Quando duas versoes do disco tem o mesmo ID mas enderecos diferentes,
 mantenha uma copia de cada regra por versao, marcada com version.
 
@@ -183,6 +214,9 @@ mantenha uma copia de cada regra por versao, marcada com version.
 5. TESTE
 --------
 
+  log = 0   log desligado, como nas regras publicadas.
+  log = 1   mostra o ID do jogo, a versao do disco e cada vibracao. Ligue
+            antes de abrir o jogo.
   log = 2   grava cada mudanca de valor em PSP/PLUGINS/rumble/rumble.log,
             com o numero do quadro.
   log = 3   tambem mostra cada passo dos ponteiros uma vez por segundo.
@@ -194,7 +228,7 @@ Teste tambem carregar um save, morrer, cenas e menus: eles costumam mudar
 valores sem o jogador fazer nada. max_delta, settle_frames e if_* servem
 para filtrar isso.
 
-Quando terminar, volte para log = 0 ou log = 1.
+Quando terminar, volte para log = 0.
 
 
 6. USANDO UM ASSISTENTE DE IA (OPCIONAL)
@@ -207,8 +241,9 @@ voce testa no jogo e diz o que esta certo ou errado.
 
 Mande para a IA no comeco:
   - este arquivo e o rules/TEMPLATE.ini, para ela saber todas as chaves;
-  - um arquivo de regras que funciona, como exemplo (qualquer .ini do zip do
-    archive.org);
+  - um arquivo de regras que funciona, como exemplo, do zip do archive.org (o
+    ULUS10160.ini tem os dois tipos: uma regra por evento e os chamados do
+    proprio jogo);
   - o ID do jogo e, se tiver, codigos CWCheat do jogo;
   - o que voce quer que vibre, e como e na versao de console.
 
@@ -251,6 +286,7 @@ Mande o arquivo <ID>.ini por e-mail para:
 Assunto: Regras de vibracao - <nome do jogo> (<ID>)
 
 No e-mail, diga:
-  - o nome do jogo, a regiao e a versao do disco (ela aparece no rumble.log);
+  - o nome do jogo, a regiao e a versao do disco (ela aparece no
+    rumble.log com log = 1);
   - o que vibra (dano, tiros, batidas...);
   - o que voce testou no jogo e o que nao testou.

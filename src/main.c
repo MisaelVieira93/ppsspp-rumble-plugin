@@ -32,7 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 6);   /* 1.6.3: only major and minor fit here */
+PSP_MODULE_INFO("rumble", PSP_MODULE_USER, 1, 6);   /* 1.6.4: only major and minor fit here */
 PSP_HEAP_SIZE_KB(128);
 
 #define PLUGIN_DIR "ms0:/PSP/PLUGINS/rumble/"
@@ -52,7 +52,7 @@ Mailbox g_mailbox = { 0, 0, 200, 0, 200, 0 };
 /* ---- Configuration ----------------------------------------------------- */
 
 enum { T_U8, T_S8, T_U16, T_S16, T_U32, T_S32, T_FLOAT };
-enum { TR_DECREASE, TR_INCREASE, TR_CHANGE, TR_NONZERO, TR_ABOVE, TR_BELOW };
+enum { TR_DECREASE, TR_INCREASE, TR_CHANGE, TR_NONZERO, TR_ABOVE, TR_BELOW, TR_LEVEL };
 enum { M_STRONG = 1, M_WEAK = 2, M_BOTH = 3 };
 
 typedef struct {
@@ -149,11 +149,12 @@ static int ruleCount;
  * A block is applied only if every "check" matches, so a different game
  * version is left alone. */
 #define MAX_PATCHES 8
-#define MAX_PATCH_WORDS 16
+#define MAX_PATCH_CHECKS 16
+#define MAX_PATCH_WORDS 400
 typedef struct {
     char name[32];
     int checkCount, writeCount;
-    unsigned checkAddr[MAX_PATCH_WORDS], checkVal[MAX_PATCH_WORDS];
+    unsigned checkAddr[MAX_PATCH_CHECKS], checkVal[MAX_PATCH_CHECKS];
     unsigned writeAddr[MAX_PATCH_WORDS], writeVal[MAX_PATCH_WORDS];
     int state;   /* 0 pending, 1 applied, -1 refused */
     int versionOk;
@@ -462,6 +463,7 @@ static void ApplyRuleKey(Rule *r, const char *key, char *val)
         else if (!strcmp(val, "nonzero")) r->trigger = TR_NONZERO;
         else if (!strcmp(val, "above")) r->trigger = TR_ABOVE;
         else if (!strcmp(val, "below")) r->trigger = TR_BELOW;
+        else if (!strcmp(val, "level")) r->trigger = TR_LEVEL;
     }
     else if (!strcmp(key, "motor")) {
         if (!strcmp(val, "strong")) r->motors = M_STRONG;
@@ -493,7 +495,7 @@ static void ApplyPatchKey(Patch *p, const char *key, char *val)
     if (!strcmp(key, "version")) { p->versionOk = VersionMatches(val); return; }
     unsigned a = (unsigned)strtoul(val, &end, 0);
     unsigned v = (unsigned)strtoul(end, NULL, 0);
-    if (!strcmp(key, "check") && p->checkCount < MAX_PATCH_WORDS) {
+    if (!strcmp(key, "check") && p->checkCount < MAX_PATCH_CHECKS) {
         p->checkAddr[p->checkCount] = a; p->checkVal[p->checkCount++] = v;
     } else if (!strcmp(key, "write") && p->writeCount < MAX_PATCH_WORDS) {
         p->writeAddr[p->writeCount] = a; p->writeVal[p->writeCount++] = v;
@@ -954,6 +956,30 @@ static void Tick(void)
             continue;
         }
 
+        if (r->trigger == TR_LEVEL) {
+            /* The value itself is the strength (|value| * scale), for as long
+             * as it keeps changing: "frames" without a change (the game is
+             * paused, for example) stop it. A [patch] can flip the sign on
+             * every frame to say that the value is still current. */
+            float cap = r->maxStrength >= 0 ? r->maxStrength : maxStrengthMain;
+            if (r->hasPrev && v != r->prev) r->timer = r->frames > 0 ? r->frames : 1;
+            if (r->timer > 0) { --r->timer; level = Clamp01((v < 0 ? -v : v) * r->scale); }
+            if (level > cap) level = cap;
+            if (level > 0 && !r->hasEvent) {
+                r->hasEvent = 1;
+                r->firedTick = tickFrame;
+                r->active = 0;
+                if (logLevel) LogF("[%s] on, %d%%", r->name, (int)(level * 100 + 0.5f));
+            } else if (level <= 0 && r->hasEvent) {
+                r->hasEvent = 0;
+                if (logLevel) LogF("[%s] off after %u frames, highest %d%%", r->name,
+                                   tickFrame - r->firedTick, (int)(r->active * 100 + 0.5f));
+            }
+            if (level > r->active) r->active = level;
+            r->prev = v; r->prevAddr = a; r->hasPrev = 1;
+            r->curLevel = level;
+            continue;
+        }
         if (r->trigger == TR_NONZERO || r->trigger == TR_ABOVE || r->trigger == TR_BELOW) {
             int on = r->trigger == TR_NONZERO ? v != 0 : r->trigger == TR_ABOVE ? v > r->threshold : v < r->threshold;
             if (on) level = r->strength;

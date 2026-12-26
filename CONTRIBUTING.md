@@ -55,7 +55,7 @@ name = pistol
 address = 0x08BC8530       ; fixed address, or the start of a pointer chain
 offsets = 0x5D4            ; optional; several = several pointer steps
 type = s32                 ; u8 s8 u16 s16 u32 s32 float
-trigger = decrease         ; decrease increase change nonzero above below
+trigger = decrease         ; decrease increase change nonzero above below level
 motor = weak               ; strong weak both
 strength = 80              ; % (or scale = % per unit of change)
 max_delta = 1              ; ignore bigger jumps (reloads, loading)
@@ -76,13 +76,13 @@ Every key, by subject:
 
 | Key | Meaning |
 | --- | --- |
-| `trigger` | `decrease`/`increase`/`change` fire when the value moves by at least `min_delta` (and at most `max_delta`, if set). `nonzero`, `above`, `below` (with `threshold`) rumble for as long as they hold. |
+| `trigger` | `decrease`/`increase`/`change` fire when the value moves by at least `min_delta` (and at most `max_delta`, if set). `nonzero`, `above`, `below` (with `threshold`) rumble for as long as they hold. `level` (plugin 1.6.4+) uses the value itself as the strength, see [below](#when-the-value-is-the-strength-trigger--level). |
 | `min_delta`, `max_delta` | Smallest and largest change that counts. |
 | `ignore_below` | Edge triggers: ignore changes that start below this value (e.g. a burning car losing health by itself). |
 | `ignore_above` | Plugin 1.6.0+. Edge triggers: ignore changes that start above this value (e.g. a wheel landing from the air, at 1.0). |
 | `ignore_new_below` | Plugin 1.6.0+. No rumble when the new value is below this, e.g. `1` so a weapon slot that empties does not rumble. |
-| `repeat_frames` | Plugin 1.6.0+. The rule only fires when its previous trigger was at most this many frames ago, so the first shot of a burst does not fire. GTA VCS uses it to add the weak motor from the SPAS-12's second shot in a row. |
-| `group` | Plugin 1.6.0+. A name shared by several rules: when two or more of them fire on the same frame, none rumbles. GTA VCS uses it so a weapons cheat, which fills every slot at once, does not rumble. |
+| `repeat_frames` | Plugin 1.6.0+. The rule only fires when its previous trigger was at most this many frames ago, so the first shot of a burst does not fire. Useful to add the weak motor from a shotgun's second shot in a row. |
+| `group` | Plugin 1.6.0+. A name shared by several rules: when two or more of them fire on the same frame, none rumbles. Useful so a weapons cheat, which fills every slot at once, does not rumble. |
 
 **Strength**
 
@@ -90,7 +90,7 @@ Every key, by subject:
 | --- | --- |
 | `motor` | `strong` = left/large motor, `weak` = right/small, `both`. |
 | `strength` | Fixed strength in %. |
-| `scale` | Instead of `strength`: % per unit of change (10 damage × `scale = 3` = 30%). |
+| `scale` | Instead of `strength`: % per unit of change (10 damage × `scale = 3` = 30%). With `trigger = level`: % per unit of the value. |
 | `min_strength` | With `scale`: the weakest a trigger may rumble, in %, so small changes are still felt. |
 | `max_strength` | The strongest this rule may rumble, in %. In `[main]` it caps every rule. |
 
@@ -98,7 +98,7 @@ Every key, by subject:
 
 | Key | Meaning |
 | --- | --- |
-| `frames` | Duration of an edge trigger, in frames (60 = 1 s). |
+| `frames` | Duration of an edge trigger, in frames (60 = 1 s). With `trigger = level`: how long the rumble goes on when the value stops changing. |
 | `delay_frames` | Plugin 1.6.0+. Edge triggers: the pulse starts this many frames (1/60 s) after the trigger, e.g. a grenade that explodes 2 s after it is thrown. |
 | `cancel_address`, `cancel_offsets`, `cancel_type` | Plugin 1.6.0+. With `delay_frames`: the pulse is cancelled if this value changes between the trigger and the pulse, e.g. health going up when entering an ambulance. |
 | `settle_frames` | After the address appears or changes (boot, loading a save, a new vehicle), watch for this long before reacting. Values going the "wrong" way (up, for a `decrease` rule) restart the wait. Default: `[main]`'s. |
@@ -107,8 +107,8 @@ Every key, by subject:
 
 | Key | Meaning |
 | --- | --- |
-| `if_address`, `if_offsets`, `if_type`, `if_mask` | Optional condition: the rule only runs while this value is nonzero (or `value & if_mask` is nonzero). GTA VCS uses it for "the player is in a vehicle". |
-| `if_value` | Plugin 1.6.0+. With the condition above: the rule only runs while the value (after `if_mask`, if set) is one of these, e.g. `33, 32`, or is none of them with `!`, e.g. `!30, 31`. GTA VCS uses it to tell the heavy weapons apart. |
+| `if_address`, `if_offsets`, `if_type`, `if_mask` | Optional condition: the rule only runs while this value is nonzero (or `value & if_mask` is nonzero). Example: "the player is in a vehicle". |
+| `if_value` | Plugin 1.6.0+. With the condition above: the rule only runs while the value (after `if_mask`, if set) is one of these, e.g. `33, 32`, or is none of them with `!`, e.g. `!30, 31`. Useful to tell weapons apart. |
 | `if_abs_above` | Plugin 1.6.0+. With the condition above: the rule only runs while the absolute value (read as `if_type`) is above this, e.g. a wheel turning in either direction. |
 | `if_abs_below` | Plugin 1.6.0+. Like `if_abs_above`, but holds when the value (or vector length) is below. |
 | `if_vector` | Plugin 1.6.0+. `2` or `3`: with `if_abs_above`, compares the length of 2 or 3 floats in a row at the condition address, e.g. a speed vector. |
@@ -126,13 +126,43 @@ Every key, by subject:
 
 `[main]` keys are explained in `TEMPLATE.ini`.
 
-**Limits** (plugin 1.6.3): 160 rules and 96 KB per file, 3 conditions per
-rule, 8 values in an `if_value` list, 8 patches. Rules past the limit are
-ignored, and the log says so; a file over 96 KB is cut. Plugin 1.6.0 stops at
-64 rules and 64 KB. A rule for another disc version (`version`) also counts.
+**Limits** (plugin 1.6.4): 160 rules and 96 KB per file, 3 conditions per
+rule, 8 values in an `if_value` list, 8 patches, each with up to 16 `check` and
+400 `write` lines (16 before 1.6.4). Rules past the limit are ignored, and the
+log says so; a file over 96 KB is cut. Extra `check` and `write` lines are
+ignored **without** a warning, so split a bigger patch into several blocks.
+Plugin 1.6.0 stops at 64 rules and 64 KB. A rule for another disc version
+(`version`) also counts.
 
 Strengths go from 0 to 100%: 100% in a rules file is 50% of the controller
 motor's full strength.
+
+### When the value is the strength: `trigger = level`
+
+Plugin 1.6.4 or newer. The other triggers react to a change; `level` follows a
+value that already is a strength, such as one the game or a `[patch]` calculates
+on every frame:
+
+```ini
+[rule]
+name = game
+address = 0x08803000       ; where the strength is
+type = float
+trigger = level
+scale = 100                ; 1.0 in memory = 100%
+motor = strong
+frames = 6                 ; stops 6 frames after the last change
+settle_frames = 0
+```
+
+- The strength is the absolute value × `scale`, limited by `max_strength`. The
+  sign is ignored.
+- The rumble only goes on while the value keeps changing: after `frames` frames
+  without a change (the game is paused or loading, for example) it stops. If
+  the strength can stay the same for longer, have the patch flip the sign on
+  every frame to show that the value is still current.
+- With `log = 1`, the log shows when it turns on and off, for how long, and the
+  highest strength.
 
 ### Different discs with the same ID
 
@@ -162,10 +192,25 @@ only once its code is complete.
 Patches need MIPS assembly; copy them from tested CWCheat codes whenever you
 can.
 
+### Games that still ask for rumble
+
+Some PSP games that also came out on consoles still make their rumble calls, but
+the functions that would answer them are empty. When that is the case, a
+`[patch]` can fill in those functions and write the requested strength to a
+fixed address, and a single `trigger = level` rule plays it. This gives the
+strength and duration the game itself asks for, without one rule per event. The
+GTA rules work this way: see the GTA VCS (Europe) file, `ULES00502.ini`.
+
+When the game makes no such calls, a patch can still work the rumble out from
+something else the game calculates. The God of War rules use the camera shake
+and the hits.
+
 ## 3. Test
 
 - `test = 1` first: if the controller does not rumble every 3 s, fix the setup
   before the rules.
+- The log is off (`log = 0`) in the published rules. `log = 1` shows the game ID,
+  the disc version and each vibration; set it before starting the game.
 - `log = 2` writes every value change to `PSP/PLUGINS/rumble/rumble.log`, with
   the frame number; `log = 3` also shows each pointer step once a second.
 - `dump = N` in `[main]` (plugin 1.5.0+): change N while the game runs (the
@@ -176,6 +221,7 @@ can.
 - Check loading a save, dying, cutscenes and menus: they often change values
   without the player doing anything. `max_delta`, `settle_frames` and `if_*`
   are there to filter those out.
+- When you are done, set `log` back to 0.
 
 ## Using an AI assistant
 
@@ -187,8 +233,10 @@ reads the logs, and you test in the game and say what feels right or wrong.
 **What to give the AI at the start:**
 
 - this file (`CONTRIBUTING.md`) and `TEMPLATE.ini`, so it knows every key;
-- a working rules file as an example (any `.ini` from the
-  [archive.org](https://archive.org/details/ppsspp_rumble_plugin) zip);
+- a working rules file as an example, from the
+  [archive.org](https://archive.org/details/ppsspp_rumble_plugin) zip
+  (`ULUS10160.ini` has both kinds of rules: one per event, and the game's own
+  calls);
 - the game ID and, if you have them, CWCheat codes for the game (they show
   where health, ammo, money and the player pointer are);
 - what you want to rumble, and how it feels on the console version if you
@@ -234,7 +282,7 @@ reads the logs, and you test in the game and say what feels right or wrong.
 E-mail your `<GAMEID>.ini` to **misaelvieira93@vivaldi.net**, with the subject
 `Rumble rules - <game name> (<GAMEID>)`. Tell:
 
-- the game name, region and disc version (`rumble.log` shows it);
+- the game name, region and disc version (`rumble.log` shows it with `log = 1`);
 - what rumbles (damage, gunfire, crashes...);
 - what you tested in the game and what you did not.
 
@@ -261,7 +309,8 @@ workflow compiles the plugin and offers the result as a download in the
 *Actions* tab.
 
 **Test:** copy `rumble.prx` and the `release/PSP` folder into RetroArch's
-`saves` folder (the PPSSPP core's memory stick), and check with:
+`saves` folder (the PPSSPP core's memory stick) or standalone PPSSPP's memory
+stick folder, and check with:
 
 - the test file (`teste/default.ini` copied into `rules/`): the controller
   must rumble every 3 seconds;
@@ -276,4 +325,4 @@ workflow compiles the plugin and offers the result as a download in the
    `CONTRIBUTING.pt-BR.md`, `release/HOW-TO-CONTRIBUTE.txt`,
    `release/COMO-CONTRIBUIR.txt` and `TEMPLATE.ini`.
 3. Open the pull request describing what changed, why, and how you tested it
-   (RetroArch version, OS, controller, games). The *Build* check must pass.
+   (RetroArch or PPSSPP version, OS, controller, games). The *Build* check must pass.
