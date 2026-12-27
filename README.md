@@ -6,9 +6,9 @@ Controller vibration for PSP games played in RetroArch (PPSSPP core) or in the
 standalone PPSSPP program on Linux and Windows.
 
 > **Works in RetroArch with the PPSSPP core, and in standalone PPSSPP on
-> Linux** (from version 2.0.3 on) **and Windows** (with Xbox-style
-> controllers). macOS uses the same code as Linux and should work too, but was
-> not tested. See [Requirements](#requirements).
+> Linux and Windows** from version 2.0.3 on, with Xbox-style controllers and the
+> DualSense. macOS uses the same code as Linux and should work too, but was not
+> tested. See [Requirements](#requirements).
 
 ## What it does
 
@@ -43,17 +43,17 @@ The rules for all these games come in a single zip at
 
 | Game | ID | Disc | Status |
 | --- | --- | --- | --- |
-| GTA: Vice City Stories (Europe) | ULES-00502 | — | **tested** |
-| GTA: Vice City Stories (Germany) | ULES-00503 | 1.02 | not tested in the game |
-| GTA: Vice City Stories (USA) | ULUS-10160 | 1.03 and 1.02 ¹ (1.01 is not supported) | not tested in the game |
-| GTA: Liberty City Stories (Europe) | ULES-00151 | 3.00 (Platinum) | **tested** |
-| GTA: Liberty City Stories (Europe) | ULES-00151 | 1.05, 2.00 and 4.00 | not tested in the game |
-| GTA: Liberty City Stories (USA) | ULUS-10041 | 1.05, 2.00, 3.00 and 4.00 | not tested in the game |
-| GTA: Liberty City Stories (USA) | ULUS-10041 | 1.02 and 1.04 ¹ | not tested in the game |
 | God of War: Chains of Olympus (Europe) | UCES-00842 | — | **tested** |
 | God of War: Chains of Olympus (USA) | UCUS-98653 | — | not tested in the game |
 | God of War: Ghost of Sparta (Europe) | UCES-01401 | — | **tested** |
 | God of War: Ghost of Sparta (USA) | UCUS-98737 | — | not tested in the game |
+| GTA: Liberty City Stories (Europe) | ULES-00151 | 3.00 (Platinum) | **tested** |
+| GTA: Liberty City Stories (Europe) | ULES-00151 | 1.05, 2.00 and 4.00 | not tested in the game |
+| GTA: Liberty City Stories (USA) | ULUS-10041 | 1.05, 2.00, 3.00 and 4.00 | not tested in the game |
+| GTA: Liberty City Stories (USA) | ULUS-10041 | 1.02 and 1.04 ¹ | not tested in the game |
+| GTA: Vice City Stories (Europe) | ULES-00502 | — | **tested** |
+| GTA: Vice City Stories (Germany) | ULES-00503 | 1.02 | not tested in the game |
+| GTA: Vice City Stories (USA) | ULUS-10160 | 1.03 and 1.02 ¹ (1.01 is not supported) | not tested in the game |
 
 ¹ These discs use simpler rules, one per event, instead of the game's own
 rumble calls.
@@ -66,12 +66,11 @@ first lines of `PSP/PLUGINS/rumble/rumble.log`.
 ## Requirements
 
 - One of these emulators:
-  - **RetroArch** (any OS) with the **PPSSPP core**, from December 2026 or
-    later. Update the core with *Online Updater → Update Cores*. A core with
-    rumble support has the option *Cheats Refresh Interval*.
+  - **RetroArch** (any OS) with the **PPSSPP core** 2.0.2 or newer.
+    Update the core with *Online Updater → Update Cores*.
   - **Standalone PPSSPP**, depending on the system (see the table below).
 - **Plugin 1.6.4 or newer.** The current rules do not work with older versions.
-- A controller with vibration. In RetroArch, vibration must be on.
+- A controller with vibration.
 
 ### Standalone PPSSPP
 
@@ -79,7 +78,7 @@ first lines of `PSP/PLUGINS/rumble/rumble.log`.
 | --- | --- |
 | Linux | Needs PPSSPP 2.0.3 or newer. **Tested** |
 | macOS | Should work from the same version on, but was not tested. |
-| Windows | Works with Xbox-style (XInput) controllers. **Tested** on Windows 10. The DualSense does not rumble yet: a change that adds it, tested over USB and Bluetooth, was sent to PPSSPP and is waiting for approval. |
+| Windows | Needs PPSSPP 2.0.3 or newer. **Tested** on Windows 10 with Xbox-style (XInput) controllers and the DualSense. |
 | Android | Not supported. |
 
 ## Installation
@@ -99,8 +98,7 @@ first lines of `PSP/PLUGINS/rumble/rumble.log`.
    `PSP/PLUGINS/rumble/rules/`.
 3. In the PPSSPP core options, turn **Internal Cheats Support** on and set
    **Cheats Refresh Interval** to 16 ms.
-4. Turn vibration on in RetroArch (*Settings → Input → Haptic feedback*). On
-   Linux, use the `udev` or `sdl2` joypad driver.
+4. On Linux, use the `udev` or `sdl2` joypad driver.
 5. Start the game **once and close it**, then start it again. On the first
    boot the plugin writes its vibration line into `PSP/Cheats/<GAMEID>.ini`,
    and PPSSPP reads that file only when a game starts.
@@ -159,8 +157,8 @@ the log. The rule names and comments are in Portuguese.
   `Vibracao (plugin rumble)`, remove cheats applied through RetroArch's cheat
   menu, and restart the game. Do not add the vibration line through
   RetroArch's cheat menu: it keeps an old address.
-- **DualSense on Windows:** see [Standalone PPSSPP](#standalone-ppsspp). If it
-  vibrates in a strange way over USB, Windows is playing the sound through the
+- **DualSense on Windows:** it needs PPSSPP 2.0.3 or newer. If it vibrates in a
+  strange way over USB, Windows is playing the sound through the
   DualSense, which vibrates with the audio. Choose another sound output.
 - **Stopped working in Vice City Stories (USA, disc 1.02):** do not use
   CWCheat's "Current Car" codes at the same time. They change the same part of
