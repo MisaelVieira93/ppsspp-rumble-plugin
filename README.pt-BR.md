@@ -78,7 +78,7 @@ abra o jogo e veja as primeiras linhas do `PSP/PLUGINS/rumble/rumble.log`.
 | --- | --- |
 | Linux | Precisa do PPSSPP 2.0.3 ou mais novo. **Testado** |
 | macOS | Deve funcionar a partir da mesma versão, mas não foi testado. |
-| Windows | Precisa do PPSSPP 2.0.3 ou mais novo. **Testado** no Windows 10 com controles estilo Xbox (XInput) e com o DualSense. |
+| Windows | **Testado** no Windows 10 com controles estilo Xbox (XInput). Precisa do PPSSPP 2.0.3 ou mais novo para o DualSense. |
 | Android | Não suportado. |
 
 ## Instalação
